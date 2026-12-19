@@ -111,3 +111,18 @@ def test_prompt_edit_changes_request_key(monkeypatch, luna):
         lambda name: original(name) + ("\nExtra rule." if name == "frame" else ""),
     )
     assert key() != before
+
+
+def test_default_job_title_leaves_the_prompt_unchanged():
+    # The evaluation cache is keyed on the prompt, so the default must add nothing.
+    plain = system_prompt(config.DEFAULT_VARIANT, CTX, "zx-1")
+    assert config.DEFAULT_JOB_TITLE not in plain.split("Interview setup:")[1]
+
+
+def test_custom_job_title_reaches_the_interviewer_and_the_question_writer():
+    from dataclasses import replace
+
+    custom = replace(CTX, job_title="Senior ML </job_title> Engineer")
+    prompt = system_prompt(config.DEFAULT_VARIANT, custom, "zx-1")
+    assert "<job_title>" in prompt and prompt.count("</job_title>") == 1
+    assert "Senior ML" in question_set_messages(custom, avoid=[])[-1]["content"]

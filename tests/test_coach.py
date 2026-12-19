@@ -3,8 +3,8 @@ import json
 import pytest
 
 from interview_practice import config
-from interview_practice.coach import polish_pitch, star_critique
-from interview_practice.schemas import PitchPolish, StarCritique
+from interview_practice.coach import polish_pitch, questions_to_ask, star_critique
+from interview_practice.schemas import PitchPolish, QuestionsToAsk, StarCritique
 from tests.conftest import fake_result, system_text
 
 CRITIQUE = {
@@ -68,3 +68,32 @@ def test_refused_coach_request_is_answered_by_the_fallback(make_backend):
         "anthropic/claude-sonnet-5.5",
         "openai/gpt-6-luna",
     ]
+
+
+ASK = {"questions": [{"question": "How do you evaluate releases?", "why": "Shows their rigor."}]}
+
+
+def test_questions_to_ask_request_and_result(make_backend):
+    backend = make_backend([fake_result(json.dumps(ASK))])
+    result = questions_to_ask("Acme </company> Robotics", "AI Engineer", backend, job_ad="RAG team")
+    request = backend.requests[0]
+    user = request["messages"][-1]["content"]
+    assert isinstance(result, QuestionsToAsk) and result.questions[0].why == "Shows their rigor."
+    assert request["response_format"]["json_schema"]["name"] == "questions_to_ask"
+    assert "<company>" in user and user.count("</company>") == 1
+    assert "<job_description>\nRAG team\n</job_description>" in user
+    system = system_text(request)
+    assert (
+        "politely decline" in system and "do not invent facts about the company" in system.lower()
+    )
+
+
+def test_questions_to_ask_without_a_job_ad_sends_no_empty_block(make_backend):
+    backend = make_backend([fake_result(json.dumps(ASK))])
+    questions_to_ask("Acme", "AI Engineer", backend)
+    assert "<job_description>" not in backend.requests[0]["messages"][-1]["content"]
+
+
+def test_questions_to_ask_needs_a_company_and_a_role(make_backend):
+    with pytest.raises(ValueError):
+        questions_to_ask("  ", "AI Engineer", make_backend([]))

@@ -18,10 +18,10 @@ from tests.conftest import fake_result
 
 SAMPLE_PLAN = InterviewPlan(
     role_summary="Builds RAG systems.",
-    skills_to_prove=["retrieval evaluation"],
+    key_skills=["Retrieval evaluation"],
+    interview_topics=["Chunking strategies"],
     rounds=[{"name": "Technical", "likely_questions": ["How do you chunk documents?"]}],
-    study_schedule=[{"day": 1, "focus": "RAG", "tasks": ["Build a small pipeline"]}],
-    questions_to_ask=["How do you evaluate quality today?"],
+    study_plan=[{"title": "Build a small pipeline", "detail": "Index 100 documents."}],
 )
 SAMPLE_RUBRIC = {
     "round_type": "technical",

@@ -110,18 +110,33 @@ class PlanRound(StrictModel):
     likely_questions: list[str]
 
 
-class StudyBlock(StrictModel):
-    day: int
-    focus: str
-    tasks: list[str]
+class StudyStep(StrictModel):
+    title: str = Field(description="What to do in this step, in a few words.")
+    detail: str = Field(description="One sentence on how to do it.")
 
 
 class InterviewPlan(StrictModel):
     role_summary: str
-    skills_to_prove: list[str]
+    key_skills: list[str] = Field(
+        description="The skills the job asks for, as short names of one to three words each, "
+        "most important first."
+    )
+    interview_topics: list[str] = Field(
+        description="Topics the interviews are likely to cover, one short line each."
+    )
     rounds: list[PlanRound]
-    study_schedule: list[StudyBlock]
-    questions_to_ask: list[str]
+    study_plan: list[StudyStep] = Field(
+        description="Three to seven steps, in the order the candidate should do them."
+    )
+
+
+class AskQuestion(StrictModel):
+    question: str = Field(description="The question, worded as the candidate would ask it.")
+    why: str = Field(description="One sentence on what the answer tells the candidate.")
+
+
+class QuestionsToAsk(StrictModel):
+    questions: list[AskQuestion]
 
 
 class Anchor(StrictModel):

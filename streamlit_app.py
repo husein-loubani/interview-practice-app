@@ -24,7 +24,12 @@ pages = {
             title="Self-introduction polisher",
             icon=":material/campaign:",
         ),
-        st.Page("app_pages/prep_plan.py", title="Prep plan", icon=":material/checklist:"),
+        st.Page("app_pages/prep_plan.py", title="Job description analyzer", icon=":material/work:"),
+        st.Page(
+            "app_pages/questions_to_ask.py",
+            title="Questions to ask the interviewer",
+            icon=":material/contact_support:",
+        ),
         st.Page("app_pages/guidelines.py", title="Interviewer guidelines", icon=":material/rule:"),
     ],
     "Developer": [

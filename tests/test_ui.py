@@ -5,12 +5,13 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from interview_practice import catalog, config, llm, ui
-from interview_practice.schemas import GuardVerdict
+from interview_practice.schemas import GuardVerdict, InterviewPlan
 from tests.conftest import FakeBackend, fake_result
 
 PAGES = [
     "app_pages/mock_interview.py",
     "app_pages/prep_plan.py",
+    "app_pages/questions_to_ask.py",
     "app_pages/answer_coach.py",
     "app_pages/pitch_polisher.py",
     "app_pages/guidelines.py",
@@ -86,8 +87,13 @@ def test_mock_interview_flow(patched_app, fake):
         fake_result("Good answer. Next: Q2?", cost=0.001),
     ]
     at = patched_app
+    at.button(key="generate_questions").click().run()
+    # The whole question list is shown, numbered, before the interview starts.
+    preview = " ".join(item.value for item in at.markdown)
+    assert not at.exception and "Q1?" in preview and "Q2?" in preview
+    assert 'class="step-number"' in preview and not at.chat_input
     at.button(key="start_interview").click().run()
-    assert not at.exception and any("Q1?" in item.value for item in at.markdown)
+    assert not at.exception and any("Welcome!" in item.value for item in at.markdown)
     at.chat_input[0].set_value("RAG retrieves passages before generating").run()
     assert not at.exception
     assert any("4/5" in item.value for item in at.markdown)
@@ -132,3 +138,79 @@ def test_calibration_page_saves_scores(patched_app, monkeypatch, tmp_path):
 def test_fallback_notice_names_both_models():
     notice = ui.fallback_notice("anthropic/claude-sonnet-5.5", "openai/gpt-6-luna")
     assert "Claude Sonnet 5.5" in notice and "GPT-6 Luna" in notice
+
+
+def test_chips_escape_model_text():
+    html = ui.chips_html(["RAG", "<script>alert(1)</script>"])
+    assert html.count('class="chip"') == 2 and "<script>" not in html
+    assert "&lt;script&gt;" in html and "\n" not in html
+
+
+def test_steps_are_a_numbered_list_with_an_optional_second_line():
+    html = ui.steps_html([("Learn BM25", "Read the scoring formula."), ("Build a retriever", "")])
+    assert html.startswith('<ol class="steps">') and html.count("<li>") == 2
+    assert '<span class="step-number" aria-hidden="true">2</span>' in html
+    assert html.count('class="step-detail"') == 1 and "\n" not in html
+
+
+def test_steps_escape_model_text_and_can_be_cards():
+    html = ui.steps_html([("<b>Why</b>", "a & b")], cards=True)
+    assert 'class="steps step-cards"' in html and "&lt;b&gt;" in html and "a &amp; b" in html
+
+
+def test_generating_a_new_set_replaces_the_preview(patched_app, fake):
+    fake.responses = [
+        fake_result(json.dumps({"questions": [question("Old one?")] * 5})),
+        fake_result(json.dumps({"questions": [question("New one?")] * 5})),
+    ]
+    at = patched_app
+    at.button(key="generate_questions").click().run()
+    at.button(key="regenerate_questions").click().run()
+    preview = " ".join(item.value for item in at.markdown)
+    assert not at.exception and "New one?" in preview and "Old one?" not in preview
+
+
+def test_seniority_levels_map_to_the_three_difficulties(patched_app):
+    labels = [option for radio in patched_app.radio for option in radio.options]
+    assert {"Junior (easy)", "Mid-level (medium)", "Senior (hard)"} <= set(labels)
+
+
+PLAN = InterviewPlan(
+    role_summary="Builds RAG systems.",
+    key_skills=["RAG", "Evaluation"],
+    interview_topics=["Chunking strategies"],
+    rounds=[{"name": "Technical", "likely_questions": ["How do you chunk documents?"]}],
+    study_plan=[{"title": "Rebuild a retriever", "detail": "Index 100 documents and measure it."}],
+)
+
+
+def test_job_analyzer_shows_skill_chips_topics_and_a_numbered_plan(patched_app):
+    at = patched_app.switch_page("app_pages/prep_plan.py").run()
+    at.session_state["prep_plan"] = PLAN
+    at.run()
+    page = " ".join(item.value for item in at.markdown)
+    assert not at.exception and 'class="chip">RAG<' in page
+    assert "Chunking strategies" in page and "Rebuild a retriever" in page
+    assert 'class="step-number"' in page
+
+
+def test_questions_to_ask_page_lists_numbered_cards(patched_app, fake):
+    fake.responses = [
+        fake_result(
+            json.dumps(
+                {
+                    "questions": [
+                        {"question": "How do you measure quality?", "why": "Shows their metrics."}
+                    ]
+                }
+            )
+        )
+    ]
+    at = patched_app.switch_page("app_pages/questions_to_ask.py").run()
+    at.text_input(key="ask_company").set_value("Acme Robotics")
+    at.text_input(key="ask_role").set_value("AI Engineer").run()
+    at.button(key="suggest_questions").click().run()
+    page = " ".join(item.value for item in at.markdown)
+    assert not at.exception and "How do you measure quality?" in page
+    assert "Shows their metrics." in page and "step-cards" in page
+    assert "Acme Robotics" in fake.requests[0]["messages"][-1]["content"]

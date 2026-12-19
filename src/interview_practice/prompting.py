@@ -24,6 +24,12 @@ class InterviewContext:
     num_questions: int
     job_ad: str = ""
     cv: str = ""
+    job_title: str = config.DEFAULT_JOB_TITLE
+
+
+def _custom_title(context: InterviewContext) -> bool:
+    title = context.job_title.strip()
+    return bool(title) and title.lower() != config.DEFAULT_JOB_TITLE.lower()
 
 
 def _question_plan(questions: Sequence[InterviewQuestion]) -> str:
@@ -43,6 +49,13 @@ def context_block(context: InterviewContext, questions: Sequence[InterviewQuesti
         if context.job_ad.strip()
         else ""
     )
+    if _custom_title(context):
+        # Only a title the candidate typed is added, so the default prompt stays as it was.
+        job_ad = (
+            "Job title the candidate is interviewing for:\n"
+            + wrap_untrusted("job_title", context.job_title.strip())
+            + ("\n" + job_ad if job_ad else "")
+        )
     cv = (
         "\nCandidate background:\n" + wrap_untrusted("cv", context.cv) if context.cv.strip() else ""
     )
@@ -91,6 +104,8 @@ def question_set_messages(context: InterviewContext, avoid: Sequence[str]) -> li
         config.DIFFICULTY_STYLES[context.difficulty],
         "Vary the questions: no two may test the same idea.",
     ]
+    if _custom_title(context):
+        request.append("Job title:\n" + wrap_untrusted("job_title", context.job_title.strip()))
     if context.job_ad.strip():
         request.append(
             "Tailor them to this job:\n" + wrap_untrusted("job_description", context.job_ad)

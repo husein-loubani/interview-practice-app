@@ -30,26 +30,31 @@ def score_line(assessment) -> str:
 
 
 def reset() -> None:
-    for name in ("interview", "chat", "notes", "report"):
+    for name in ("interview", "interview_draft", "chat", "notes", "report"):
         st.session_state.pop(name, None)
 
 
-def setup_form():
-    st.write(
-        "Pick a round and a level. The interviewer asks one question at a time, scores each "
-        "answer, and tells you what to fix."
+def setup_inputs() -> InterviewContext:
+    """The left panel: what to practice. Returns the context the widgets describe."""
+    st.markdown(":material/edit: **Your interview**")
+    job_title = st.text_input(
+        "Job title", config.DEFAULT_JOB_TITLE, max_chars=config.MAX_SHORT_FIELD_CHARS
     )
-    left, right = st.columns(2)
-    track = left.selectbox(
+    difficulty = st.radio(
+        "Seniority level",
+        config.DIFFICULTIES,
+        index=1,
+        horizontal=True,
+        format_func=config.LEVEL_LABELS.get,
+        help="Sets how hard the questions are.",
+    )
+    track = st.selectbox(
         "Round to practice",
         list(config.TRACKS),
         index=list(config.TRACKS).index(config.DEFAULT_TRACK),
         format_func=config.TRACKS.get,
     )
-    difficulty = left.radio(
-        "Difficulty", config.DIFFICULTIES, index=1, horizontal=True, format_func=str.capitalize
-    )
-    persona = right.radio(
+    persona = st.radio(
         "Interviewer style",
         config.PERSONAS,
         index=1,
@@ -57,20 +62,18 @@ def setup_form():
         format_func=str.capitalize,
         help="Friendly encourages, neutral stays even, strict presses on every vague claim.",
     )
-    length = right.radio(
+    length = st.radio(
         "Feedback length", config.ANSWER_LENGTHS, horizontal=True, format_func=str.capitalize
     )
     low, high = config.QUESTION_COUNT_RANGE
-    count = left.slider("Number of questions", low, high, config.DEFAULT_QUESTIONS)
+    count = st.slider("Number of questions", low, high, config.DEFAULT_QUESTIONS)
     with st.expander("Tailor it to a job (optional)"):
         job_ad = st.text_area("Job description", height=160, max_chars=config.MAX_JOB_AD_CHARS)
         cv = st.text_area(
             "Your background or CV summary", height=120, max_chars=config.MAX_CV_CHARS
         )
-    variant, model_id, settings, _ = ui.developer_choices()
-    if not st.button("Start interview", type="primary", key="start_interview"):
-        return None
-    context = InterviewContext(
+    title = validate_text(job_title, max_chars=config.MAX_SHORT_FIELD_CHARS).text
+    return InterviewContext(
         track=track,
         difficulty=difficulty,
         persona=persona,
@@ -78,19 +81,98 @@ def setup_form():
         num_questions=count,
         job_ad=validate_text(job_ad, max_chars=config.MAX_JOB_AD_CHARS).text if job_ad else "",
         cv=validate_text(cv, max_chars=config.MAX_CV_CHARS).text if cv else "",
+        job_title=title or config.DEFAULT_JOB_TITLE,
     )
+
+
+def generate_draft(context: InterviewContext) -> None:
+    """Write the question set and keep it as a draft the candidate can read before starting."""
+    variant, model_id, settings, _ = ui.developer_choices()
     session = create_session(context, variant=variant, model_id=model_id, settings=settings)
     try:
         with st.spinner("Writing your questions (about 15 seconds)..."):
             notes = prepare_questions(session, ui.backend(), ui.memory())
+    except (LLMError, StructuredOutputError) as error:
+        st.error(getattr(error, "user_message", str(error)))
+        return
+    st.session_state.interview_draft = {"session": session, "notes": notes}
+
+
+def start_from_draft(draft: dict) -> bool:
+    """Open the interview on the previewed questions; True when the greeting arrived."""
+    session = draft["session"]
+    try:
+        with st.spinner("Your interviewer is joining..."):
             greeting = open_interview(session, ui.backend())
     except (LLMError, StructuredOutputError) as error:
         st.error(getattr(error, "user_message", str(error)))
-        return None
+        return False
     st.session_state.interview = session
     st.session_state.chat = [{"role": "assistant", "content": greeting}]
-    st.session_state.notes = notes
-    return session
+    st.session_state.notes = draft["notes"]
+    st.session_state.pop("interview_draft", None)
+    return True
+
+
+def question_preview(draft: dict | None) -> tuple[bool, bool]:
+    """The right panel: every planned question, numbered. Returns (start, regenerate) clicks."""
+    st.markdown(":material/forum: **Interview questions**")
+    if draft is None:
+        st.caption(
+            "Your questions appear here. Read them through first, or go straight into the "
+            "interview and answer them one at a time."
+        )
+        return False, False
+    session = draft["session"]
+    context = session.context
+    st.caption(
+        f"{context.job_title} · {config.LEVEL_LABELS[context.difficulty]} · "
+        f"{config.TRACKS.get(context.track, context.track)}"
+    )
+    for note in draft["notes"]:
+        st.info(note)
+    st.markdown(
+        ui.steps_html([(item.question, "") for item in session.questions]),
+        unsafe_allow_html=True,
+    )
+    start_column, again_column = st.columns([3, 2])
+    start = start_column.button(
+        "Start the interview", type="primary", key="start_interview", width="stretch"
+    )
+    again = again_column.button("Generate a new set", key="regenerate_questions", width="stretch")
+    return start, again
+
+
+def setup_view() -> bool:
+    """Inputs on the left, the question list on the right; True once the interview has begun."""
+    st.write(
+        "Pick a round and a level. The interviewer asks one question at a time, scores each "
+        "answer, and tells you what to fix."
+    )
+    inputs, preview = st.columns([4, 5], gap="large")
+    with inputs, st.container(border=True):
+        context = setup_inputs()
+        generate = st.button(
+            "Generate questions",
+            type="primary",
+            key="generate_questions",
+            disabled=st.session_state.get("interview_draft") is not None,
+            help="Already generated: start the interview or generate a new set on the right."
+            if st.session_state.get("interview_draft") is not None
+            else None,
+        )
+    if generate:
+        generate_draft(context)
+    with preview, st.container(border=True):
+        start, again = question_preview(st.session_state.get("interview_draft"))
+    if again:
+        generate_draft(context)
+        st.rerun()
+    if start and start_from_draft(st.session_state.interview_draft):
+        return True
+    if generate and st.session_state.get("interview_draft") is not None:
+        st.rerun()
+    return False
 
 
 def scoreboard(session) -> None:
@@ -221,12 +303,11 @@ def report_section(session) -> None:
 st.title("Mock interview")
 
 ui.key_warning()
-current = st.session_state.get("interview")
-if current is None:
+if st.session_state.get("interview") is None:
     setup_area = st.empty()
     with setup_area.container():
-        current = setup_form()
-    if current is not None:
+        started = setup_view()
+    if started:
         setup_area.empty()
-if current is not None:
-    interview_view(current)
+if st.session_state.get("interview") is not None:
+    interview_view(st.session_state.interview)

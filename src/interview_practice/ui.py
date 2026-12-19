@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from html import escape
+
 import streamlit as st
 
 from interview_practice import config
@@ -211,6 +214,52 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, [role="radio"
 .score-mid { background: #f3e7c9; color: #6b4e07; }
 .score-high { background: #d6ece3; color: #1d5a42; }
 .score-detail { color: #52606d; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+/* Skill chips: short names that wrap as a group. */
+.chip-row { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.25rem 0 0.5rem; }
+.chip {
+  padding: 0.2rem 0.7rem;
+  border-radius: 999px;
+  background: #e3ebf3;
+  border: 1px solid #c5d5e6;
+  color: #1f3f60;
+  font-size: 0.9rem;
+  font-weight: 500;
+  line-height: 1.5;
+}
+/* Numbered lists: an ordered list whose number sits in a brand disc. */
+ol.steps { list-style: none; margin: 0.25rem 0 0.5rem; padding: 0; }
+ol.steps > li {
+  display: grid;
+  grid-template-columns: 1.75rem 1fr;
+  column-gap: 0.8rem;
+  align-items: start;
+  margin: 0;
+  padding: 0.65rem 0;
+  border-top: 1px solid #e4e0d7;
+}
+ol.steps > li:first-child { border-top: 0; padding-top: 0.25rem; }
+.step-number {
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  background: var(--brand);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font-size: 0.85rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.step-title { display: block; font-weight: 600; color: var(--ink); line-height: 1.45; }
+.step-detail { display: block; color: #52606d; font-size: 0.92rem; line-height: 1.5; }
+/* The same list as separate cards, for a page whose content is the list. */
+ol.step-cards > li, ol.step-cards > li:first-child {
+  border: 1px solid #d9d5cc;
+  border-radius: 12px;
+  background: #fff;
+  padding: 0.85rem 1rem;
+  margin-bottom: 0.6rem;
+}
 @media (prefers-reduced-motion: reduce) {
   .stButton button:active, .stDownloadButton button:active { transform: none; }
 }
@@ -221,6 +270,29 @@ SCORE_LEVELS = ((2, "score-low"), (3, "score-mid"), (5, "score-high"))
 
 def apply_styles() -> None:
     st.html(STYLE)
+
+
+def chips_html(items: Sequence[str]) -> str:
+    """Short labels as a wrapping row of pills; the text is escaped, it comes from a model."""
+    chips = "".join(f'<span class="chip">{escape(item.strip())}</span>' for item in items)
+    return f'<div class="chip-row">{chips}</div>'
+
+
+def steps_html(items: Sequence[tuple[str, str]], *, cards: bool = False) -> str:
+    """A numbered list of (title, second line) pairs; `cards` draws each item as its own card.
+
+    It is a real ordered list, so a screen reader announces the positions; the drawn
+    number is decoration and hidden from it.
+    """
+    rows = []
+    for number, (title, detail) in enumerate(items, start=1):
+        second = f'<span class="step-detail">{escape(detail.strip())}</span>' if detail else ""
+        rows.append(
+            f'<li><span class="step-number" aria-hidden="true">{number}</span>'
+            f'<span><span class="step-title">{escape(title.strip())}</span>{second}</span></li>'
+        )
+    classes = "steps step-cards" if cards else "steps"
+    return f'<ol class="{classes}">{"".join(rows)}</ol>'
 
 
 def score_badge(score: int) -> str:

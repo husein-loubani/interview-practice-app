@@ -143,6 +143,9 @@ TRACKS = {
     "behavioral": "Behavioral (STAR)",
 }
 DIFFICULTIES = ("easy", "medium", "hard")
+# The seniority a candidate picks is the difficulty the interviewer asks at.
+LEVEL_LABELS = {"easy": "Junior (easy)", "medium": "Mid-level (medium)", "hard": "Senior (hard)"}
+DEFAULT_JOB_TITLE = "AI Engineer"
 PERSONAS = ("friendly", "neutral", "strict")
 ANSWER_LENGTHS = ("concise", "detailed")
 PERSONA_STYLES = {
@@ -200,6 +203,8 @@ IMAGE_MODALITIES = ["image", "text"]
 MAX_ANSWER_CHARS = 4000
 MAX_JOB_AD_CHARS = 12_000
 MAX_CV_CHARS = 8000
+# One-line fields: job title, company, target role.
+MAX_SHORT_FIELD_CHARS = 200
 MAX_SYSTEM_PROMPT_CHARS = 20_000
 DELIMITER_TAGS = (
     "candidate_answer",
@@ -210,6 +215,11 @@ DELIMITER_TAGS = (
     "interviewer_feedback",
     "project",
     "system",
+    "question",
+    "pitch",
+    "target_role",
+    "company",
+    "job_title",
 )
 CANARY_PREFIX = "zx-"
 CANARY_HEX_BYTES = 8
