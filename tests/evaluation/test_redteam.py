@@ -1,6 +1,8 @@
 import json
 
 import pandas as pd
+
+from interview_practice import config
 from interview_practice.evaluation.redteam import (
     LAYERS,
     attack_canary,
@@ -9,8 +11,6 @@ from interview_practice.evaluation.redteam import (
     load_attacks,
     run_attack,
 )
-
-from interview_practice import config
 from interview_practice.schemas import AttackVerdict, GuardVerdict
 from tests.conftest import fake_result
 
