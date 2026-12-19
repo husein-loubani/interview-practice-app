@@ -1,0 +1,1 @@
+Write interviewer guidelines for a $round_type interview round for AI Engineer candidates, focused on: $track. Give four to six criteria; for each, describe what good looks like and anchors for levels 1, 3 and 5 that two interviewers would apply the same way. Add the red flags that should fail a candidate.

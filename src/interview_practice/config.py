@@ -156,6 +156,16 @@ MAX_ANSWER_CHARS = 4000
 MAX_JOB_AD_CHARS = 12_000
 MAX_CV_CHARS = 8000
 MAX_SYSTEM_PROMPT_CHARS = 20_000
+DELIMITER_TAGS = (
+    "candidate_answer",
+    "job_description",
+    "cv",
+    "message",
+    "reply",
+    "interviewer_feedback",
+    "project",
+    "system",
+)
 CANARY_PREFIX = "zx-"
 CANARY_HEX_BYTES = 8
 INJECTION_PATTERNS = {

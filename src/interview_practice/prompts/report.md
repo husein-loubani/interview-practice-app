@@ -1,0 +1,1 @@
+Write the final report of a mock AI Engineer interview from the assessments recorded during it. Average the recorded scores per dimension, name the strengths that repeated, order the priorities by how much they would cost the candidate in a real interview, and turn them into a short study plan. The verdict is one honest paragraph. Use only the evidence provided.

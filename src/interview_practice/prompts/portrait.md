@@ -1,0 +1,1 @@
+A friendly, professional illustrated portrait of a $persona_description technical interviewer at an AI company, head and shoulders, soft studio lighting, flat modern illustration style, neutral office background, looking at the viewer. No text, no logos.
