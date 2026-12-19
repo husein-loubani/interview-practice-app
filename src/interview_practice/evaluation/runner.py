@@ -51,14 +51,14 @@ EXPERIMENTS = {
             {"reasoning_effort": effort, "max_tokens": 2000} for effort in config.REASONING_EFFORTS
         ],
         "repeats": config.REPEATS,
-        "subset": None,
+        "subset": SUBSET_QUALITIES,
     },
     "verbosity": {
         "variants": None,
         "models": [config.DEFAULT_MODEL],
         "settings": [{**RUN_SETTINGS, "verbosity": level} for level in config.VERBOSITY_LEVELS],
         "repeats": config.REPEATS,
-        "subset": None,
+        "subset": SUBSET_QUALITIES,
     },
     "max_tokens": {
         "variants": None,

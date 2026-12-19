@@ -35,6 +35,10 @@ CATALOG_TIMEOUT_S = 10.0
 OLLAMA_PROBE_TIMEOUT_S = 2.0
 # Rate limits (429) and provider hiccups are retried with the SDK's exponential backoff.
 CLIENT_MAX_RETRIES = 6
+# OpenRouter caps new accounts at 20 requests per minute per model; staying under
+# it on our side avoids rejected calls instead of retrying them.
+OPENROUTER_REQUESTS_PER_MINUTE = 18
+RATE_WINDOW_S = 60.0
 
 # Models
 DEFAULT_MODEL = "openai/gpt-6-luna"
@@ -241,6 +245,8 @@ PROBE_PROMPT = (
     "generation. Reply with the question only."
 )
 CALIBRATION_SAMPLE_SIZE = 20
+# One pass per attack and layer: the red team is limited by luna's 18 requests a minute.
+REDTEAM_REPEATS = 1
 RANDOM_SEED = 42
 QUALITY_RANK = {"non_answer": 0, "flawed": 1, "partial": 2, "strong": 3}
 

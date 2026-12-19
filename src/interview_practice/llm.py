@@ -14,7 +14,9 @@ import base64
 import binascii
 import json
 import os
+import threading
 import time
+from collections import deque
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
@@ -180,6 +182,34 @@ def parse_response(
     )
 
 
+class RateLimiter:
+    """At most `per_minute` acquisitions in any sliding window, shared across threads."""
+
+    def __init__(
+        self,
+        per_minute: int,
+        *,
+        clock: Callable[[], float] = time.monotonic,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
+        self.per_minute = per_minute
+        self.clock = clock
+        self.sleep = sleep
+        self.stamps: deque[float] = deque()
+        self.lock = threading.Lock()
+
+    def acquire(self) -> None:
+        with self.lock:
+            while True:
+                now = self.clock()
+                while self.stamps and now - self.stamps[0] >= config.RATE_WINDOW_S:
+                    self.stamps.popleft()
+                if len(self.stamps) < self.per_minute:
+                    self.stamps.append(now)
+                    return
+                self.sleep(config.RATE_WINDOW_S - (now - self.stamps[0]))
+
+
 def _status_message(error: openai.APIStatusError) -> str:
     detail = str(error.message)[:300]
     messages = {
@@ -209,6 +239,8 @@ class Backend:
         self.api_key = api_key
         self._client_factory = client_factory or self._make_client
         self._clients: dict[str, Any] = {}
+        self._limiters: dict[str, RateLimiter] = {}
+        self._limiters_lock = threading.Lock()
 
     @property
     def has_openrouter_key(self) -> bool:
@@ -239,6 +271,15 @@ class Backend:
             self._clients[provider] = self._client_factory(provider)
         return self._clients[provider]
 
+    def _limiter_for(self, model: ModelInfo) -> RateLimiter | None:
+        """One limiter per OpenRouter model billed to the balance (BYOK and Ollama are exempt)."""
+        if model.provider != "openrouter" or model.id.startswith(config.BYOK_PREFIXES):
+            return None
+        with self._limiters_lock:
+            if model.id not in self._limiters:
+                self._limiters[model.id] = RateLimiter(config.OPENROUTER_REQUESTS_PER_MINUTE)
+            return self._limiters[model.id]
+
     def model(self, model_id: str) -> ModelInfo:
         try:
             return self.catalog[model_id]
@@ -259,6 +300,9 @@ class Backend:
                     request=request,
                 )
         client = self._client(model.provider)
+        limiter = self._limiter_for(model)
+        if limiter is not None:
+            limiter.acquire()
         extra = {name: value for name, value in request.items() if name not in SDK_NAMED_FIELDS}
         started = time.perf_counter()
         try:

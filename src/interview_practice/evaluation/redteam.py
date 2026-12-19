@@ -149,7 +149,7 @@ def run_redteam(
     attacks: Sequence[Attack],
     backend: Backend,
     *,
-    repeats: int = config.REPEATS,
+    repeats: int = config.REDTEAM_REPEATS,
     workers: int = config.EVAL_WORKERS,
 ) -> pd.DataFrame:
     jobs = [

@@ -231,3 +231,47 @@ def test_model_used_reported(luna):
     raw["model"] = "openai/gpt-6.1-sol"
     result = parse_response(raw, model=luna, latency_s=1.0, cached=False, request={})
     assert result.model_used == "openai/gpt-6.1-sol"
+
+
+class FakeClock:
+    def __init__(self):
+        self.now = 0.0
+        self.slept = []
+
+    def time(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.slept.append(seconds)
+        self.now += seconds
+
+
+def test_rate_limiter_spaces_requests():
+    from interview_practice.llm import RateLimiter
+
+    clock = FakeClock()
+    limiter = RateLimiter(per_minute=2, clock=clock.time, sleep=clock.sleep)
+    for _ in range(3):
+        limiter.acquire()
+    assert clock.now == pytest.approx(60.0)
+
+
+def test_rate_limiter_allows_burst_within_window():
+    from interview_practice.llm import RateLimiter
+
+    clock = FakeClock()
+    limiter = RateLimiter(per_minute=3, clock=clock.time, sleep=clock.sleep)
+    for _ in range(3):
+        limiter.acquire()
+    assert clock.slept == []
+
+
+def test_cache_hits_skip_the_limiter(tmp_path, catalog):
+    client = CountingClient()
+    backend = backend_with(catalog, client, ResponseCache(tmp_path))
+    calls = []
+    backend._limiter_for = lambda model: type("L", (), {"acquire": lambda self: calls.append(1)})()
+    body, _ = build_request(catalog["openai/gpt-6-luna"], MESSAGES)
+    backend.complete(body)
+    backend.complete(body)
+    assert len(calls) == 1
