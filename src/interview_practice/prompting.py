@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from importlib import resources
 from string import Template
 
 from interview_practice import config
 from interview_practice.schemas import InterviewQuestion
 from interview_practice.security import wrap_untrusted
+from interview_practice.texts import load_prompt
 
 TECHNIQUE_START = "<technique>"
 TECHNIQUE_END = "</technique>"
@@ -24,16 +24,6 @@ class InterviewContext:
     num_questions: int
     job_ad: str = ""
     cv: str = ""
-
-
-def load_prompt(name: str) -> str:
-    """Read `prompts/<name>.md` from the package."""
-    return (
-        resources.files("interview_practice")
-        .joinpath(f"prompts/{name}.md")
-        .read_text(encoding="utf-8")
-        .strip()
-    )
 
 
 def _question_plan(questions: Sequence[InterviewQuestion]) -> str:
