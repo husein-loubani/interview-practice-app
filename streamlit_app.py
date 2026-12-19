@@ -1,0 +1,24 @@
+"""Entry point: `streamlit run streamlit_app.py`."""
+
+import streamlit as st
+
+st.set_page_config(page_title="AI Engineer Interview Practice", page_icon="🎯", layout="wide")
+
+pages = {
+    "Practice": [
+        st.Page(
+            "app_pages/mock_interview.py",
+            title="Mock interview",
+            icon=":material/record_voice_over:",
+            default=True,
+        ),
+        st.Page("app_pages/prep_plan.py", title="Prep plan", icon=":material/checklist:"),
+        st.Page("app_pages/guidelines.py", title="Interviewer guidelines", icon=":material/rule:"),
+    ],
+    "Developer": [
+        st.Page("app_pages/prompt_lab.py", title="Prompt lab", icon=":material/tune:"),
+        st.Page("app_pages/security_lab.py", title="Security lab", icon=":material/shield:"),
+        st.Page("app_pages/evaluation.py", title="Evaluation", icon=":material/monitoring:"),
+    ],
+}
+st.navigation(pages).run()

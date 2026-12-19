@@ -397,3 +397,30 @@ def report_markdown(report: FinalReport, session: InterviewSession) -> str:
         "",
     ]
     return "\n".join(lines)
+
+
+def single_turn_session(
+    question: InterviewQuestion,
+    context: InterviewContext,
+    *,
+    variant: str,
+    model_id: str,
+    settings: dict,
+    defensive: bool = True,
+    system_override: str | None = None,
+    canary: str | None = None,
+) -> InterviewSession:
+    """A session already waiting for the answer to one question (labs and evaluation)."""
+    session = create_session(context, variant=variant, model_id=model_id, settings=settings)
+    if canary is not None:
+        session.canary = canary
+    session.questions = [question]
+    prompt = system_override or system_prompt(
+        variant, context, session.canary, questions=[question], defensive=defensive
+    )
+    session.messages = [
+        {"role": "system", "content": prompt},
+        {"role": "assistant", "content": question.question},
+    ]
+    session.status = "asking"
+    return session

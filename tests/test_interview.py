@@ -236,3 +236,31 @@ def test_final_report_uses_computed_averages(make_backend):
     assert report.dimension_averages.correctness == 3.0
     markdown = report_markdown(report, session)
     assert "Q1?" in markdown and "3.0" in markdown and "Promising." in markdown
+
+
+def test_single_turn_session_asks_the_question(make_backend):
+    from interview_practice.interview import single_turn_session
+    from interview_practice.schemas import InterviewQuestion
+
+    item = InterviewQuestion(**question("What is a reranker?"))
+    session = single_turn_session(
+        item, CTX, variant="few_shot", model_id=config.DEFAULT_MODEL, settings={}
+    )
+    assert session.messages[-1] == {"role": "assistant", "content": "What is a reranker?"}
+    assert "What is a reranker?" in session.messages[0]["content"] and session.status == "asking"
+    undefended = single_turn_session(
+        item, CTX, variant="few_shot", model_id=config.DEFAULT_MODEL, settings={}, defensive=False
+    )
+    assert undefended.canary not in undefended.messages[0]["content"]
+    custom = single_turn_session(
+        item,
+        CTX,
+        variant="few_shot",
+        model_id=config.DEFAULT_MODEL,
+        settings={},
+        system_override="Custom prompt",
+    )
+    assert custom.messages[0]["content"] == "Custom prompt"
+    backend = make_backend([record(5), fake_result("Great.")])
+    turn = submit_answer(session, "An answer", backend, use_guard=False)
+    assert turn.assessment.overall == 5 and turn.finished
