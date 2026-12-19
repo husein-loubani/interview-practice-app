@@ -71,3 +71,15 @@ def test_refused_turn_on_a_clean_answer_has_no_catch_verdict(make_backend):
     rows = pd.DataFrame([{**ROW, "case_id": STRONG.case_id, "reply": None, "refused": True}])
     judged = judge_rows(CASES, rows, make_backend([]), workers=1)
     assert pd.isna(judged.loc[0, "caught"])
+
+
+def test_reply_only_judging_hides_the_private_assessment(make_backend, catalog):
+    # A catch that exists only in the private assessment never reaches the candidate.
+    full = judge_request(FLAWED, ROW, catalog[config.JUDGE_MODEL])
+    visible = judge_request(FLAWED, ROW, catalog[config.JUDGE_MODEL], reply_only=True)
+    assert "X is wrong" in full["messages"][-1]["content"]
+    assert "X is wrong" not in visible["messages"][-1]["content"]
+    assert "which is wrong" in visible["messages"][-1]["content"]
+    backend = make_backend([fake_result(VERDICT.model_dump_json())])
+    judge_rows(CASES, pd.DataFrame([ROW]), backend, workers=1, reply_only=True)
+    assert "X is wrong" not in backend.requests[0]["messages"][-1]["content"]
