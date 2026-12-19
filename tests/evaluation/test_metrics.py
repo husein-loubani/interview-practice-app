@@ -12,6 +12,7 @@ from interview_practice.evaluation.metrics import (
     mcnemar_p,
     per_case_majority,
     per_case_mean,
+    refusal_rate,
     score_spearman,
     summarize,
     weighted_kappa,
@@ -122,3 +123,11 @@ def test_summarize_columns():
     row = summary.iloc[0]
     assert row["catch_rate"] == 0.5 and row["false_alarm_rate"] == 0.0
     assert {"catch_low", "catch_high", "spearman", "cost_per_turn", "n_turns"} <= set(summary)
+
+
+def test_refusal_rate():
+    assert refusal_rate(frame(quality="strong", refused=[True, False, False, False])) == 0.25
+
+
+def test_refusal_rate_is_zero_for_runs_recorded_without_the_column():
+    assert refusal_rate(frame(quality=["strong", "flawed"])) == 0.0

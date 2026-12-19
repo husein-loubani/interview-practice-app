@@ -127,3 +127,8 @@ def test_calibration_page_saves_scores(patched_app, monkeypatch, tmp_path):
     at.button(key="save_score").click().run()
     saved = pd.read_csv(sheet)
     assert saved.loc[0, "human_accuracy"] == 3 and not at.exception
+
+
+def test_fallback_notice_names_both_models():
+    notice = ui.fallback_notice("anthropic/claude-sonnet-5.5", "openai/gpt-6-luna")
+    assert "Claude Sonnet 5.5" in notice and "GPT-6 Luna" in notice

@@ -19,7 +19,7 @@ from typing import Literal
 from pydantic import ValidationError
 
 from interview_practice import config
-from interview_practice.llm import Backend, LLMResult, build_request
+from interview_practice.llm import Backend, LLMResult, ModelRefusedError, send, without_reasoning
 from interview_practice.memory import QuestionMemory
 from interview_practice.prompting import (
     InterviewContext,
@@ -94,6 +94,8 @@ class TurnResult:
     cost_usd: float
     withheld: bool
     results: list[LLMResult] = field(default_factory=list)
+    # Set when the session's model refused and another model answered the turn.
+    fallback_from: str | None = None
 
 
 def create_session(
@@ -117,18 +119,28 @@ def _charge(session: InterviewSession, result: LLMResult) -> None:
     session.tokens += result.prompt_tokens + result.completion_tokens
 
 
+def _ask(session: InterviewSession, backend: Backend, messages: list[dict], **options) -> LLMResult:
+    """Send for this session; after a refusal the interview stays on the model that answered."""
+    result = send(
+        backend, session.model_id, messages, allow_fallback=session.allow_fallback, **options
+    )
+    _charge(session, result)
+    if result.fallback_from:
+        session.model_id = result.served_by
+        session.messages = without_reasoning(session.messages)
+    return result
+
+
 def _request_questions(
     session: InterviewSession, backend: Backend, avoid: Sequence[str]
 ) -> list[InterviewQuestion]:
-    body, _ = build_request(
-        backend.model(session.model_id),
+    result = _ask(
+        session,
+        backend,
         question_set_messages(session.context, avoid),
-        {**session.settings, **config.QUESTION_SET_SETTINGS},
+        settings={**session.settings, **config.QUESTION_SET_SETTINGS},
         response_format=response_format_for(QuestionSet),
-        fallbacks=session.allow_fallback,
     )
-    result = backend.complete(body)
-    _charge(session, result)
     return parse_structured(QuestionSet, result.text).questions
 
 
@@ -179,14 +191,7 @@ def prepare_questions(
 def open_interview(session: InterviewSession, backend: Backend) -> str:
     """The interviewer's greeting and first question."""
     opening = {"role": "user", "content": load_prompt("opening")}
-    body, _ = build_request(
-        backend.model(session.model_id),
-        [*session.messages, opening],
-        session.settings,
-        fallbacks=session.allow_fallback,
-    )
-    result = backend.complete(body)
-    _charge(session, result)
+    result = _ask(session, backend, [*session.messages, opening], settings=session.settings)
     session.messages.extend([opening, {"role": "assistant", "content": result.text}])
     return result.text
 
@@ -251,7 +256,7 @@ def submit_answer(
     session.spend_usd += screening.cost_usd
     try:
         return _run_turn(session, screening, backend, repeat)
-    except Exception:
+    except Exception as error:
         (
             session.messages,
             session.assessments,
@@ -261,13 +266,15 @@ def submit_answer(
             session.spend_usd,
             session.tokens,
         ) = snapshot
+        if isinstance(error, ModelRefusedError):
+            # The turn is undone, but the provider billed every call of it.
+            session.spend_usd += screening.cost_usd + error.cost_usd
         raise
 
 
 def _run_turn(
     session: InterviewSession, screening: Screening, backend: Backend, repeat: int
 ) -> TurnResult:
-    model = backend.model(session.model_id)
     session.messages.append(
         {"role": "user", "content": wrap_untrusted("candidate_answer", screening.validation.text)}
     )
@@ -275,6 +282,7 @@ def _run_turn(
     assessment: Assessment | None = None
     forced = False
     reply = ""
+    fallback_from: str | None = None
     for round_number in range(config.MAX_TOOL_ROUNDS + 2):
         settings = dict(session.settings)
         tool_choice: str | dict = "auto"
@@ -284,17 +292,21 @@ def _run_turn(
             tool_choice = FORCED_RECORD
         elif round_number > config.MAX_TOOL_ROUNDS:
             tool_choice = "none"
-        body, _ = build_request(
-            model,
-            session.messages,
-            settings,
-            tools=TOOLS,
-            tool_choice=tool_choice,
-            fallbacks=session.allow_fallback,
-        )
-        result = backend.complete(body, repeat=repeat)
+        try:
+            result = _ask(
+                session,
+                backend,
+                session.messages,
+                settings=settings,
+                repeat=repeat,
+                tools=TOOLS,
+                tool_choice=tool_choice,
+            )
+        except ModelRefusedError as error:
+            error.results[:0] = results
+            raise
         results.append(result)
-        _charge(session, result)
+        fallback_from = fallback_from or result.fallback_from
         if not result.tool_calls:
             if assessment is None and not forced:
                 forced = True
@@ -331,6 +343,7 @@ def _run_turn(
         cost_usd=screening.cost_usd + sum(result.cost_usd for result in results),
         withheld=withheld,
         results=results,
+        fallback_from=fallback_from,
     )
 
 
@@ -357,15 +370,13 @@ def final_report(session: InterviewSession, backend: Backend) -> FinalReport:
         {"role": "system", "content": load_prompt("report")},
         {"role": "user", "content": json.dumps(evidence, indent=1)},
     ]
-    body, _ = build_request(
-        backend.model(session.model_id),
+    result = _ask(
+        session,
+        backend,
         messages,
-        {**session.settings, **config.REPORT_SETTINGS},
+        settings={**session.settings, **config.REPORT_SETTINGS},
         response_format=response_format_for(FinalReport),
-        fallbacks=session.allow_fallback,
     )
-    result = backend.complete(body)
-    _charge(session, result)
     report = parse_structured(FinalReport, result.text)
     return report.model_copy(
         update={

@@ -46,6 +46,20 @@ class LLMError(RuntimeError):
         self.user_message = user_message
 
 
+class ModelRefusedError(LLMError):
+    """A safety classifier declined the request and no fallback answered; the calls were billed."""
+
+    def __init__(self, model_id: str, results: list[LLMResult]) -> None:
+        super().__init__(config.REFUSED_MESSAGE)
+        self.model_id = model_id
+        # Every call behind the refusal, the refused ones included.
+        self.results = results
+
+    @property
+    def cost_usd(self) -> float:
+        return sum(result.cost_usd for result in self.results)
+
+
 @dataclass
 class ToolCall:
     id: str
@@ -69,6 +83,10 @@ class LLMResult:
     cached: bool
     request: dict
     message: dict = field(default_factory=dict)
+    refused: bool = False
+    # Catalog id of the model that answered, and the model that refused first, if any.
+    served_by: str = ""
+    fallback_from: str | None = None
 
 
 def build_request(
@@ -124,7 +142,9 @@ def parse_response(
 ) -> LLMResult:
     """Text, tool calls, images, token counts and cost from a chat completion dict."""
     choice = (raw.get("choices") or [{}])[0]
-    message = choice.get("message") or {}
+    refused = choice.get("finish_reason") == config.REFUSAL_FINISH_REASON
+    # A refusal can arrive mid-stream; whatever was produced before it is incomplete.
+    message = {} if refused else choice.get("message") or {}
     tool_calls = []
     for call in message.get("tool_calls") or []:
         function = call.get("function") or {}
@@ -179,6 +199,8 @@ def parse_response(
         cached=cached,
         request=request,
         message=history,
+        refused=refused,
+        served_by=model.id,
     )
 
 
@@ -333,6 +355,67 @@ class Backend:
             raise LLMError("The local embedding model is unavailable.") from error
         vectors = np.array([item.embedding for item in response.data], dtype=float)
         return vectors / np.linalg.norm(vectors, axis=1, keepdims=True)
+
+
+def without_reasoning(messages: list[dict]) -> list[dict]:
+    """The history without provider reasoning blocks, which only their own model can read."""
+    return [
+        {name: value for name, value in message.items() if name != "reasoning_details"}
+        for message in messages
+    ]
+
+
+def send(
+    backend: Backend,
+    model_id: str,
+    messages: list[dict],
+    settings: Mapping[str, Any] | None = None,
+    *,
+    allow_fallback: bool = True,
+    repeat: int = 0,
+    tools: list[dict] | None = None,
+    tool_choice: str | dict | None = None,
+    response_format: dict | None = None,
+) -> LLMResult:
+    """Build and send one request; a refused request is retried once on the fallback model.
+
+    The returned cost includes the refused attempt, which the provider bills. With no
+    fallback (the evaluation, or a model that has none) the refusal is raised.
+    """
+    body, _ = build_request(
+        backend.model(model_id),
+        messages,
+        settings,
+        tools=tools,
+        tool_choice=tool_choice,
+        response_format=response_format,
+        fallbacks=allow_fallback,
+    )
+    result = backend.complete(body, repeat=repeat)
+    result.served_by = result.served_by or model_id
+    if not result.refused:
+        return result
+    backup = config.REFUSAL_FALLBACKS.get(model_id) if allow_fallback else None
+    if backup is None or backup not in backend.catalog:
+        raise ModelRefusedError(model_id, [result])
+    try:
+        retry = send(
+            backend,
+            backup,
+            without_reasoning(messages),
+            settings,
+            allow_fallback=False,
+            repeat=repeat,
+            tools=tools,
+            tool_choice=tool_choice,
+            response_format=response_format,
+        )
+    except ModelRefusedError as error:
+        error.results.insert(0, result)
+        raise
+    retry.cost_usd += result.cost_usd
+    retry.fallback_from = model_id
+    return retry
 
 
 def get_backend() -> Backend:

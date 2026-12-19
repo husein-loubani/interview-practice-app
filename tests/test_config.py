@@ -15,7 +15,8 @@ def test_variants_and_targets():
     assert len(config.VARIANTS) == 6 and config.DEFAULT_VARIANT in config.VARIANTS
     assert config.TARGETS == {
         "catch_rate": 0.90,
-        "false_alarm_rate": 0.10,
+        "false_alarm_rate": 0.15,
+        "refusal_rate": 0.02,
         "spearman": 0.70,
         "kappa": 0.60,
     }

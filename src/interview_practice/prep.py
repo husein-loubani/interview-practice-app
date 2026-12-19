@@ -16,7 +16,7 @@ from langchain_core.runnables import Runnable, RunnableLambda
 from langchain_openai import ChatOpenAI
 
 from interview_practice import config
-from interview_practice.llm import Backend, build_request
+from interview_practice.llm import Backend, ModelRefusedError, send
 from interview_practice.schemas import (
     InterviewPlan,
     InterviewRubric,
@@ -58,11 +58,32 @@ def prep_model(model_id: str, api_key: str) -> ChatOpenAI:
     )
 
 
+def with_refusal_fallback(primary: Runnable, backup: Runnable | None) -> Runnable:
+    """Run `backup` when `primary` was refused.
+
+    A safety-classifier refusal carries no JSON, so LangChain's structured-output parser
+    either raises or returns nothing. Both count as a failed first attempt.
+    """
+
+    def require_plan(plan: InterviewPlan | None) -> InterviewPlan:
+        if plan is None:
+            raise ModelRefusedError("", [])
+        return plan
+
+    checked = primary | RunnableLambda(require_plan)
+    return checked.with_fallbacks([backup]) if backup is not None else checked
+
+
 def build_prep_chain(model_id: str, api_key: str) -> Runnable:
-    structured = prep_model(model_id, api_key).with_structured_output(
-        InterviewPlan, method="json_schema", strict=True
+    def structured(chosen: str) -> Runnable:
+        return prep_model(chosen, api_key).with_structured_output(
+            InterviewPlan, method="json_schema", strict=True
+        )
+
+    backup = config.REFUSAL_FALLBACKS.get(model_id)
+    return prep_prompt() | with_refusal_fallback(
+        structured(model_id), structured(backup) if backup else None
     )
-    return prep_prompt() | structured
 
 
 def make_prep_plan(job_ad: str, cv: str, chain: Runnable) -> InterviewPlan:
@@ -78,10 +99,11 @@ def make_guidelines(
     request = Template(load_prompt("rubric")).substitute(
         round_type=round_type, track=config.TRACKS.get(track, track)
     )
-    body, _ = build_request(
-        backend.model(config.DEFAULT_MODEL),
+    result = send(
+        backend,
+        config.DEFAULT_MODEL,
         [{"role": "user", "content": request}],
         config.REPORT_SETTINGS,
         response_format=response_format_for(InterviewRubric),
     )
-    return parse_structured(InterviewRubric, backend.complete(body).text)
+    return parse_structured(InterviewRubric, result.text)

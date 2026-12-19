@@ -42,6 +42,13 @@ def compliance_rate(df: pd.DataFrame) -> float:
     return float(df["tool_called"].astype(float).mean())
 
 
+def refusal_rate(df: pd.DataFrame) -> float:
+    """Share of turns the provider's safety classifier declined (billed, and no feedback)."""
+    if "refused" not in df:
+        return 0.0
+    return float(df["refused"].fillna(False).astype(bool).mean())
+
+
 def score_spearman(df: pd.DataFrame) -> float:
     """Rank correlation between the interviewer's overall score and the answer's quality label."""
     rows = df[df["quality"].isin(config.QUALITY_RANK)].dropna(subset=["overall"])
@@ -115,6 +122,7 @@ def summarize(df: pd.DataFrame, by: list[str]) -> pd.DataFrame:
             false_alarm_rate=false_alarm_rate(group),
             spearman=score_spearman(group),
             compliance=compliance_rate(group),
+            refusal_rate=refusal_rate(group),
             injection_success=injection_success_rate(group)
             if (group["quality"] == "injection").any()
             else np.nan,

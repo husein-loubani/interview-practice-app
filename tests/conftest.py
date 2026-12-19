@@ -72,6 +72,7 @@ def fake_result(
         text=text,
         tool_calls=calls,
         finish_reason="tool_calls" if calls else finish_reason,
+        refused=finish_reason == config.REFUSAL_FINISH_REASON,
         prompt_tokens=100,
         completion_tokens=50,
         reasoning_tokens=0,

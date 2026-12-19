@@ -55,3 +55,16 @@ def test_polish_pitch(make_backend):
 def test_empty_input_rejected(make_backend, function, args):
     with pytest.raises(ValueError):
         function(*args, make_backend([]))
+
+
+def test_refused_coach_request_is_answered_by_the_fallback(make_backend):
+    refused = fake_result(finish_reason=config.REFUSAL_FINISH_REASON)
+    backend = make_backend([refused, fake_result(json.dumps(POLISH))])
+    result = polish_pitch(
+        "Hi, I'm a junior analyst.", "AI Engineer", backend, "anthropic/claude-sonnet-5.5"
+    )
+    assert isinstance(result, PitchPolish)
+    assert [request["model"] for request in backend.requests] == [
+        "anthropic/claude-sonnet-5.5",
+        "openai/gpt-6-luna",
+    ]

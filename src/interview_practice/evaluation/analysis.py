@@ -34,10 +34,28 @@ CALIBRATION_COLUMNS = [
 ]
 
 
+GUARDRAILS = ("refusal_rate", "false_alarm_rate")
+
+
+def passes_guardrails(summary: pd.DataFrame) -> pd.Series:
+    """Per option: refusals and false alarms both within their targets (fixed before the runs)."""
+    passing = pd.Series(True, index=summary.index)
+    for name in GUARDRAILS:
+        if name in summary:
+            passing &= summary[name].fillna(0.0) <= config.TARGETS[name]
+    return passing
+
+
 def apply_decision_rule(summary: pd.DataFrame, label_column: str) -> str:
-    """Highest catch rate wins; options whose interval overlaps the leader tie, cheapest first."""
-    leader = summary.loc[summary["catch_rate"].idxmax()]
-    tied = summary[summary["catch_high"] >= leader["catch_low"]]
+    """Among options inside the guardrails, the highest catch rate wins.
+
+    Options whose interval overlaps the leader's tie, and the cheapest of them is chosen.
+    If no option passes the guardrails, all of them compete and the notebook says so.
+    """
+    passing = summary[passes_guardrails(summary)]
+    candidates = passing if len(passing) else summary
+    leader = candidates.loc[candidates["catch_rate"].idxmax()]
+    tied = candidates[candidates["catch_high"] >= leader["catch_low"]]
     return str(tied.loc[tied["cost_per_turn"].idxmin(), label_column])
 
 

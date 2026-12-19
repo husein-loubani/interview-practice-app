@@ -11,7 +11,7 @@ from interview_practice.interview import (
     report_markdown,
     submit_answer,
 )
-from interview_practice.llm import LLMError
+from interview_practice.llm import LLMError, ModelRefusedError
 from interview_practice.prompting import InterviewContext
 from interview_practice.schemas import FinalReport, GuardVerdict
 from tests.conftest import fake_result
@@ -276,3 +276,51 @@ def test_turn_cost_includes_guard(make_backend):
     ]
     turn = submit_answer(session, "answer", backend)
     assert turn.cost_usd == pytest.approx(0.035)
+
+
+SONNET = "anthropic/claude-sonnet-5.5"
+LUNA = "openai/gpt-6-luna"
+
+
+def refused(cost=0.0):
+    return fake_result(finish_reason=config.REFUSAL_FINISH_REASON, cost=cost)
+
+
+def test_refused_turn_moves_the_interview_to_the_fallback_model(make_backend):
+    session, backend = ready_session(
+        make_backend, [refused(0.01), record(4), fake_result("Good. Next: Q2?"), record(3)]
+    )
+    session.model_id = SONNET
+    turn = submit_answer(session, "answer one", backend, use_guard=False)
+    assert turn.reply == "Good. Next: Q2?" and turn.fallback_from == SONNET
+    assert [request["model"] for request in backend.requests[2:5]] == [SONNET, LUNA, LUNA]
+    # The rest of the interview stays on the model that answered.
+    assert session.model_id == LUNA
+    assert turn.cost_usd == pytest.approx(0.01) and session.tool_compliance == [True]
+
+
+def test_refused_turn_without_fallback_restores_the_session(make_backend):
+    session, backend = ready_session(
+        make_backend,
+        [
+            record(
+                4,
+            ),
+            refused(0.01),
+        ],
+    )
+    session.model_id, session.allow_fallback = SONNET, False
+    before, spent = list(session.messages), session.spend_usd
+    with pytest.raises(ModelRefusedError) as caught:
+        submit_answer(session, "answer", backend, use_guard=False)
+    assert session.messages == before and session.assessments == [] and session.current == 0
+    # The refused call is billed, so the session keeps its cost after the rollback.
+    assert session.spend_usd == pytest.approx(spent + 0.01)
+    assert caught.value.cost_usd == pytest.approx(0.01) and len(caught.value.results) == 2
+
+
+def test_refused_opening_falls_back(make_backend):
+    backend = make_backend([question_set("Q1?", "Q2?"), refused(), fake_result("Hi! First: Q1?")])
+    session = create_session(CTX, model_id=SONNET)
+    prepare_questions(session, backend, None)
+    assert open_interview(session, backend) == "Hi! First: Q1?" and session.model_id == LUNA

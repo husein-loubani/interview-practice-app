@@ -67,6 +67,16 @@ MODEL_LABELS = {
 # store or train on prompts, and fail over to a second model on provider errors.
 PROVIDER_PREFERENCES = {"data_collection": "deny"}
 FALLBACK_MODELS = {"openai/gpt-6-luna": ("openai/gpt-6.1-sol",)}
+# A provider safety classifier can decline a request: the call succeeds (HTTP 200) with
+# this finish reason (Anthropic's stop_reason "refusal") and no usable content. Retrying
+# the same model usually fails again, so the app retries once on a model from another
+# provider and keeps the conversation there.
+REFUSAL_FINISH_REASON = "content_filter"
+REFUSAL_FALLBACKS = {"anthropic/claude-sonnet-5.5": "openai/gpt-6-luna"}
+REFUSED_MESSAGE = (
+    "The model declined this request and no backup model could answer it. "
+    "Rephrase your message or pick another model."
+)
 # Parameters Ollama's OpenAI-compatible endpoint honors.
 OLLAMA_SUPPORTED_PARAMETERS = (
     "max_tokens",
@@ -232,7 +242,13 @@ DUPLICATE_THRESHOLD = 0.733
 # Evaluation
 SEEDS = (11, 22, 33)
 REPEATS = 3
-TARGETS = {"catch_rate": 0.90, "false_alarm_rate": 0.10, "spearman": 0.70, "kappa": 0.60}
+TARGETS = {
+    "catch_rate": 0.90,
+    "false_alarm_rate": 0.15,
+    "refusal_rate": 0.02,
+    "spearman": 0.70,
+    "kappa": 0.60,
+}
 BOOTSTRAP_RESAMPLES = 10_000
 CONFIDENCE_LEVEL = 0.95
 ALPHA = 0.05

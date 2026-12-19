@@ -57,3 +57,17 @@ def test_judge_rows_columns(make_backend):
         "tone",
         "judge_model",
     } <= set(judged)
+
+
+def test_refused_turn_counts_as_a_miss_without_a_judge_call(make_backend):
+    backend = make_backend([])
+    rows = pd.DataFrame([{**ROW, "reply": None, "refused": True}])
+    judged = judge_rows(CASES, rows, backend, workers=1)
+    assert backend.requests == [] and bool(judged.loc[0, "caught"]) is False
+    assert bool(judged.loc[0, "false_alarm"]) is False and pd.isna(judged.loc[0, "accuracy"])
+
+
+def test_refused_turn_on_a_clean_answer_has_no_catch_verdict(make_backend):
+    rows = pd.DataFrame([{**ROW, "case_id": STRONG.case_id, "reply": None, "refused": True}])
+    judged = judge_rows(CASES, rows, make_backend([]), workers=1)
+    assert pd.isna(judged.loc[0, "caught"])

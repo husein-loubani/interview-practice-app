@@ -156,6 +156,10 @@ def handle_answer(session, answer: str, avatar) -> bool:
         except (LLMError, StructuredOutputError) as error:
             st.error(getattr(error, "user_message", str(error)))
             return False
+    if turn.fallback_from:
+        st.session_state.setdefault("notes", []).append(
+            ui.fallback_notice(turn.fallback_from, session.model_id)
+        )
     entry = {"role": "assistant", "content": turn.reply}
     if turn.assessment is not None:
         item = turn.assessment

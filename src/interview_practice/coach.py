@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from interview_practice import config
-from interview_practice.llm import Backend, build_request
+from interview_practice.llm import Backend, send
 from interview_practice.schemas import (
     PitchPolish,
     StarCritique,
@@ -15,13 +15,14 @@ from interview_practice.texts import load_prompt
 
 
 def _ask(backend: Backend, model_id: str, system: str, user: str, schema):
-    body, _ = build_request(
-        backend.model(model_id),
+    result = send(
+        backend,
+        model_id,
         [{"role": "system", "content": system}, {"role": "user", "content": user}],
         config.REPORT_SETTINGS,
         response_format=response_format_for(schema),
     )
-    return parse_structured(schema, backend.complete(body).text)
+    return parse_structured(schema, result.text)
 
 
 def _checked(text: str, limit: int) -> str:

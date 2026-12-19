@@ -3,13 +3,15 @@ import json
 import pytest
 from langchain_core.runnables import RunnableLambda
 
-from interview_practice import config
+from interview_practice import config, prep
+from interview_practice.llm import ModelRefusedError
 from interview_practice.prep import (
     build_prep_chain,
     make_guidelines,
     make_prep_plan,
     prep_model,
     prep_prompt,
+    with_refusal_fallback,
 )
 from interview_practice.schemas import InterviewPlan, InterviewRubric
 from tests.conftest import fake_result
@@ -78,3 +80,45 @@ def test_guidelines_use_structured_output(make_backend):
     assert isinstance(rubric, InterviewRubric)
     assert request["response_format"]["json_schema"]["name"] == "interview_rubric"
     assert "RAG and retrieval engineering" in request["messages"][-1]["content"]
+
+
+def test_guidelines_fall_back_after_a_refusal(make_backend, monkeypatch):
+    monkeypatch.setattr(config, "DEFAULT_MODEL", "anthropic/claude-sonnet-5.5")
+    refused = fake_result(finish_reason=config.REFUSAL_FINISH_REASON)
+    backend = make_backend([refused, fake_result(json.dumps(SAMPLE_RUBRIC))])
+    assert isinstance(make_guidelines("technical", "rag_and_retrieval", backend), InterviewRubric)
+    assert backend.requests[-1]["model"] == "openai/gpt-6-luna"
+
+
+def raising(_):
+    raise RuntimeError("refused")
+
+
+@pytest.mark.parametrize("primary", [RunnableLambda(lambda _: None), RunnableLambda(raising)])
+def test_refused_plan_comes_from_the_backup_chain(primary):
+    # A refusal reaches LangChain as an empty parse or as an exception, depending on the version.
+    chain = with_refusal_fallback(primary, RunnableLambda(lambda _: SAMPLE_PLAN))
+    assert chain.invoke({}) == SAMPLE_PLAN
+
+
+def test_answered_plan_never_touches_the_backup_chain():
+    chain = with_refusal_fallback(RunnableLambda(lambda _: SAMPLE_PLAN), RunnableLambda(raising))
+    assert chain.invoke({}) == SAMPLE_PLAN
+
+
+def test_plan_refused_without_a_backup_is_a_readable_error():
+    chain = with_refusal_fallback(RunnableLambda(lambda _: None), None)
+    with pytest.raises(ModelRefusedError):
+        chain.invoke({})
+
+
+def test_prep_chain_builds_the_refusal_backup_model(monkeypatch):
+    built = []
+    original = prep.prep_model
+    monkeypatch.setattr(
+        prep,
+        "prep_model",
+        lambda model_id, api_key: built.append(model_id) or original(model_id, api_key),
+    )
+    build_prep_chain("anthropic/claude-sonnet-5.5", api_key="k")
+    assert built == ["anthropic/claude-sonnet-5.5", "openai/gpt-6-luna"]

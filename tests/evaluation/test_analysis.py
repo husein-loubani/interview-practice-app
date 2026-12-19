@@ -184,3 +184,32 @@ def test_same_seed_identical_share():
         {"temperature": [0.0, 0.0, 2.0, 2.0], "sample": [0, 1, 0, 1], "text": ["a", "b", "a", "c"]}
     )
     assert same_seed_identical_share(probe) == 0.5
+
+
+def guarded_summary(**changes):
+    data = {
+        "variant": ["a", "b"],
+        "catch_rate": [0.95, 0.80],
+        "catch_low": [0.90, 0.70],
+        "catch_high": [1.0, 0.85],
+        "cost_per_turn": [0.002, 0.001],
+        "refusal_rate": [0.0, 0.0],
+        "false_alarm_rate": [0.0, 0.0],
+    }
+    data.update(changes)
+    return pd.DataFrame(data)
+
+
+def test_decision_rule_drops_a_prompt_the_provider_refuses():
+    summary = guarded_summary(refusal_rate=[0.5, 0.0])
+    assert apply_decision_rule(summary, "variant") == "b"
+
+
+def test_decision_rule_drops_a_prompt_that_cries_wolf():
+    summary = guarded_summary(false_alarm_rate=[0.4, 0.1])
+    assert apply_decision_rule(summary, "variant") == "b"
+
+
+def test_decision_rule_keeps_everyone_when_nobody_passes_the_guardrails():
+    summary = guarded_summary(refusal_rate=[0.5, 0.5])
+    assert apply_decision_rule(summary, "variant") == "a"

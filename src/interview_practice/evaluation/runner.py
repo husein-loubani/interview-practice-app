@@ -24,7 +24,14 @@ from interview_practice.evaluation.cases import EvalCase, case_question, context
 from interview_practice.evaluation.judge import judge_rows
 from interview_practice.evaluation.metrics import summarize
 from interview_practice.interview import single_turn_session, submit_answer
-from interview_practice.llm import Backend, LLMError, build_request, get_backend
+from interview_practice.llm import (
+    Backend,
+    LLMError,
+    LLMResult,
+    ModelRefusedError,
+    build_request,
+    get_backend,
+)
 from interview_practice.schemas import StructuredOutputError
 
 SUBSET_QUALITIES = ("flawed", "strong")
@@ -141,6 +148,7 @@ def run_turn(
         "calls": 0,
         "finish_reason": None,
         "withheld": False,
+        "refused": False,
         "error": None,
     }
     session = single_turn_session(
@@ -154,27 +162,38 @@ def run_turn(
     )
     try:
         turn = submit_answer(session, case.answer, backend, use_guard=False, repeat=repeat)
+    except ModelRefusedError as refusal:
+        # A refused turn is a result, not a failure of the run: it is billed, it gave the
+        # candidate nothing, and the refusal rate is one of the guardrails.
+        row.update(refused=True, **_usage(refusal.results))
+        return row
     except (LLMError, StructuredOutputError) as error:
         row["error"] = getattr(error, "user_message", str(error))
         return row
-    results = turn.results
     row.update(
         reply=turn.reply,
         assessment=turn.assessment.model_dump_json() if turn.assessment else None,
         overall=turn.assessment.overall if turn.assessment else None,
         tool_called=bool(session.tool_compliance and session.tool_compliance[-1]),
-        cost_usd=sum(result.cost_usd for result in results),
-        uncached_cost_usd=sum(result.cost_usd for result in results if not result.cached),
-        latency_s=sum(result.latency_s for result in results),
-        prompt_tokens=sum(result.prompt_tokens for result in results),
-        completion_tokens=sum(result.completion_tokens for result in results),
-        reasoning_tokens=sum(result.reasoning_tokens for result in results),
-        calls=len(results),
-        finish_reason=results[-1].finish_reason if results else None,
         withheld=turn.withheld,
-        model_used=results[-1].model_used if results else None,
+        **_usage(turn.results),
     )
     return row
+
+
+def _usage(results: Sequence[LLMResult]) -> dict:
+    """Cost, time and token totals over the calls of one turn."""
+    return {
+        "cost_usd": sum(result.cost_usd for result in results),
+        "uncached_cost_usd": sum(result.cost_usd for result in results if not result.cached),
+        "latency_s": sum(result.latency_s for result in results),
+        "prompt_tokens": sum(result.prompt_tokens for result in results),
+        "completion_tokens": sum(result.completion_tokens for result in results),
+        "reasoning_tokens": sum(result.reasoning_tokens for result in results),
+        "calls": len(results),
+        "finish_reason": results[-1].finish_reason if results else None,
+        "model_used": results[-1].model_used if results else None,
+    }
 
 
 def _billed(model_id: str) -> bool:

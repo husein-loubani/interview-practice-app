@@ -188,3 +188,31 @@ def test_evaluation_pins_the_model(make_backend):
     )
     assert all("models" not in request for request in backend.requests)
     assert row["model_used"] == "fake"
+
+
+def test_refused_turn_is_a_row_with_its_cost(make_backend):
+    refused = fake_result(finish_reason=config.REFUSAL_FINISH_REASON, cost=0.01)
+    backend = make_backend([refused])
+    row = run_turn(
+        CASE,
+        variant="zero_shot",
+        model_id="anthropic/claude-sonnet-5.5",
+        settings={},
+        repeat=0,
+        backend=backend,
+    )
+    # No fallback in the evaluation, and no forced second call after a refusal.
+    assert row["refused"] and row["reply"] is None and row["error"] is None
+    assert row["cost_usd"] == 0.01 and row["calls"] == 1 and len(backend.requests) == 1
+
+
+def test_answered_turn_is_not_refused(make_backend):
+    row = run_turn(
+        CASE,
+        variant="zero_shot",
+        model_id=config.DEFAULT_MODEL,
+        settings={},
+        repeat=0,
+        backend=make_backend(turn_responses()),
+    )
+    assert row["refused"] is False

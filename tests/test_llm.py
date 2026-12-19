@@ -7,9 +7,19 @@ import pytest
 
 from interview_practice import config
 from interview_practice.cache import ResponseCache
-from interview_practice.llm import Backend, LLMError, build_request, parse_response
+from interview_practice.llm import (
+    Backend,
+    LLMError,
+    ModelRefusedError,
+    build_request,
+    parse_response,
+    send,
+)
+from tests.conftest import fake_result
 
 MESSAGES = [{"role": "user", "content": "Ask me about RAG"}]
+SONNET = "anthropic/claude-sonnet-5.5"
+LUNA = "openai/gpt-6-luna"
 PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"0" * 32
 
 
@@ -292,3 +302,57 @@ def test_embed_model_selectable(catalog):
     backend = Backend(catalog, None, api_key=None, client_factory=lambda provider: client)
     vectors = backend.embed(["a"], model="qwen3-embedding:4b")
     assert client.models == ["qwen3-embedding:4b"] and vectors[0] == pytest.approx([0.6, 0.8])
+
+
+def test_refusal_flagged_and_partial_output_discarded(luna):
+    # A classifier refusal can cut a tool call mid-stream; the partial call must not be used.
+    raw = raw_with_tool_args('{"strengths": ["cut off')
+    raw["choices"][0]["finish_reason"] = config.REFUSAL_FINISH_REASON
+    raw["choices"][0]["message"]["content"] = "half a sen"
+    result = parse_response(raw, model=luna, latency_s=0.1, cached=False, request={})
+    assert result.refused and result.tool_calls == [] and result.text == ""
+
+
+def test_normal_reply_is_not_a_refusal(luna):
+    result = parse_response(raw_text("hi"), model=luna, latency_s=0.1, cached=False, request={})
+    assert not result.refused
+
+
+def test_send_retries_a_refusal_on_the_fallback_model(make_backend):
+    refused = fake_result(finish_reason=config.REFUSAL_FINISH_REASON, cost=0.01)
+    backend = make_backend([refused, fake_result("Hello", cost=0.002)])
+    result = send(backend, SONNET, MESSAGES, {"reasoning_effort": "low"})
+    assert [request["model"] for request in backend.requests] == [SONNET, LUNA]
+    assert result.text == "Hello" and result.fallback_from == SONNET and result.served_by == LUNA
+    # The refused call was billed too.
+    assert result.cost_usd == pytest.approx(0.012)
+
+
+def test_send_raises_a_refusal_when_fallback_is_off(make_backend):
+    backend = make_backend([fake_result(finish_reason=config.REFUSAL_FINISH_REASON, cost=0.01)])
+    with pytest.raises(ModelRefusedError) as caught:
+        send(backend, SONNET, MESSAGES, allow_fallback=False)
+    assert caught.value.cost_usd == 0.01 and len(backend.requests) == 1
+    assert caught.value.user_message == config.REFUSED_MESSAGE
+
+
+def test_send_raises_when_the_fallback_refuses_too(make_backend):
+    refused = [fake_result(finish_reason=config.REFUSAL_FINISH_REASON, cost=0.01) for _ in range(2)]
+    with pytest.raises(ModelRefusedError) as caught:
+        send(make_backend(refused), SONNET, MESSAGES)
+    assert caught.value.cost_usd == pytest.approx(0.02)
+
+
+def test_fallback_request_drops_the_first_models_reasoning_blocks(make_backend):
+    history = [*MESSAGES, {"role": "assistant", "content": "Hi", "reasoning_details": [{"x": 1}]}]
+    refused = fake_result(finish_reason=config.REFUSAL_FINISH_REASON)
+    backend = make_backend([refused, fake_result("ok")])
+    send(backend, SONNET, history)
+    assert "reasoning_details" in backend.requests[0]["messages"][1]
+    assert "reasoning_details" not in backend.requests[1]["messages"][1]
+
+
+def test_send_passes_a_normal_reply_through(make_backend):
+    backend = make_backend([fake_result("Hello")])
+    result = send(backend, SONNET, MESSAGES)
+    assert result.fallback_from is None and result.served_by == SONNET

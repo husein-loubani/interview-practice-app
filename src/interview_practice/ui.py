@@ -161,6 +161,16 @@ def key_warning() -> None:
         )
 
 
+def fallback_notice(refused_model: str, serving_model: str) -> str:
+    """What the candidate reads when the first model declined and another one answered."""
+    refused = config.MODEL_LABELS.get(refused_model, refused_model).split(" (")[0]
+    serving = config.MODEL_LABELS.get(serving_model, serving_model).split(" (")[0]
+    return (
+        f"{refused} declined a request, so {serving} answers for the rest of this interview. "
+        "Your scores so far are kept."
+    )
+
+
 def cost_caption(cost_usd: float, tokens: int) -> None:
     st.caption(f"Cost so far: ${cost_usd:.4f} · {tokens:,} tokens")
 
