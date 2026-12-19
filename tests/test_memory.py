@@ -2,6 +2,7 @@ import hashlib
 import re
 
 import numpy as np
+import pytest
 
 from interview_practice.llm import LLMError
 from interview_practice.memory import (
@@ -94,3 +95,14 @@ def test_pairs_file_valid():
     pairs = load_pairs()
     assert len(pairs) == 40 and pairs["pair_id"].is_unique
     assert pairs["is_paraphrase"].sum() == 15
+
+
+def test_threshold_for_false_positive_rate():
+    from interview_practice.memory import threshold_for_false_positive_rate
+
+    similarities = np.array([0.95, 0.9, 0.85, 0.8, 0.7, 0.6])
+    is_paraphrase = np.array([1, 1, 0, 1, 0, 0])
+    threshold = threshold_for_false_positive_rate(similarities, is_paraphrase, max_rate=0.0)
+    assert threshold == pytest.approx(0.9)
+    looser = threshold_for_false_positive_rate(similarities, is_paraphrase, max_rate=0.34)
+    assert looser == pytest.approx(0.8)

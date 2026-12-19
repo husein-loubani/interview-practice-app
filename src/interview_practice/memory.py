@@ -135,3 +135,16 @@ def choose_threshold(similarities: np.ndarray, is_paraphrase: np.ndarray) -> flo
     false_positive, true_positive, thresholds = roc_curve(is_paraphrase, similarities)
     best = int(np.argmax(true_positive - false_positive))
     return float(min(thresholds[best], 1.0))
+
+
+def threshold_for_false_positive_rate(
+    similarities: np.ndarray, is_paraphrase: np.ndarray, *, max_rate: float
+) -> float:
+    """The lowest cut whose share of different questions flagged stays within `max_rate`.
+
+    A false flag costs one regenerated question; a missed repeat costs the candidate a
+    question they have already practiced. The rate states how many false flags are acceptable.
+    """
+    false_positive, _, thresholds = roc_curve(is_paraphrase, similarities)
+    allowed = thresholds[false_positive <= max_rate]
+    return float(min(allowed.min(), 1.0))

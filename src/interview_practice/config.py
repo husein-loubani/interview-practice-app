@@ -223,9 +223,11 @@ REQUIRED_PROMPT_CLAUSES = {
 # Question memory
 MEMORY_COLLECTION = "asked_questions"
 MEMORY_NEIGHBORS = 3
-# Set by the question-memory section of the evaluation notebook (Youden's J on
-# labeled paraphrase pairs).
-DUPLICATE_THRESHOLD = 0.85
+# A false flag costs one regenerated question; a missed repeat wastes a practice
+# question. Up to 20% of different-question pairs may be flagged, and the
+# evaluation notebook (section 9) derives the cut from the labeled pairs.
+MEMORY_MAX_FALSE_FLAG_RATE = 0.2
+DUPLICATE_THRESHOLD = 0.733
 
 # Evaluation
 SEEDS = (11, 22, 33)
