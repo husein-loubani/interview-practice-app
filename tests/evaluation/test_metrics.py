@@ -131,3 +131,8 @@ def test_refusal_rate():
 
 def test_refusal_rate_is_zero_for_runs_recorded_without_the_column():
     assert refusal_rate(frame(quality=["strong", "flawed"])) == 0.0
+
+
+def test_bootstrap_of_nothing_is_undefined_not_a_crash():
+    low, high = bootstrap_ci(pd.Series([np.nan, np.nan]))
+    assert np.isnan(low) and np.isnan(high)

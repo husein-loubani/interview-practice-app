@@ -68,6 +68,8 @@ def per_case_majority(df: pd.DataFrame, column: str) -> pd.Series:
 def bootstrap_ci(per_case: pd.Series, *, seed: int = config.RANDOM_SEED) -> tuple[float, float]:
     """Percentile bootstrap interval of the mean, resampling cases (repeats stay together)."""
     values = per_case.dropna().to_numpy(dtype=float)
+    if not len(values):
+        return float("nan"), float("nan")
     if np.ptp(values) == 0:
         return float(values[0]), float(values[0])
     result = stats.bootstrap(

@@ -70,17 +70,21 @@ def _judge_one(
     case: EvalCase, row: dict, backend: Backend, judge_model_id: str, reply_only: bool
 ) -> dict:
     empty = {column: None for column in VERDICT_COLUMNS.values()}
-    if row.get("refused") is True:
+    if row.get("error"):
+        # The call itself failed (network, rate limit): the turn says nothing about the model.
+        return empty
+    silent = row.get("refused") is True or not (row.get("reply") or "").strip()
+    if silent:
         # Nothing reached the candidate, so a planted error was not caught and no claim was
         # called wrong. The quality scores stay empty: there is no feedback to grade.
         return {
             **empty,
             "caught": False if case.planted_error else None,
             "false_alarm": False,
-            "judge_evidence": "refused by the provider",
+            "judge_evidence": "refused by the provider"
+            if row.get("refused") is True
+            else "no reply from the model",
         }
-    if row.get("error") or not row.get("reply"):
-        return empty
     try:
         request = judge_request(case, row, backend.model(judge_model_id), reply_only=reply_only)
         result = backend.complete(request)

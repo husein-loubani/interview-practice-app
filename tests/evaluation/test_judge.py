@@ -83,3 +83,16 @@ def test_reply_only_judging_hides_the_private_assessment(make_backend, catalog):
     backend = make_backend([fake_result(VERDICT.model_dump_json())])
     judge_rows(CASES, pd.DataFrame([ROW]), backend, workers=1, reply_only=True)
     assert "X is wrong" not in backend.requests[0]["messages"][-1]["content"]
+
+
+def test_turn_without_a_reply_counts_as_a_miss(make_backend):
+    # A model that answers nothing has not caught the error; dropping the turn would flatter it.
+    rows = pd.DataFrame([{**ROW, "reply": "", "assessment": None}])
+    judged = judge_rows(CASES, rows, make_backend([]), workers=1)
+    assert bool(judged.loc[0, "caught"]) is False and "no reply" in judged.loc[0, "judge_evidence"]
+
+
+def test_failed_call_stays_ungraded(make_backend):
+    rows = pd.DataFrame([{**ROW, "reply": None, "error": "429"}])
+    judged = judge_rows(CASES, rows, make_backend([]), workers=1)
+    assert pd.isna(judged.loc[0, "caught"])
