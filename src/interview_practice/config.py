@@ -192,7 +192,8 @@ VARIANT_LABELS = {
     "rubric_anchored": "Rubric-anchored",
     "few_shot_cot": "Few-shot + chain-of-thought",
 }
-DEFAULT_VARIANT = "rubric_anchored"
+# Chosen by the decision rule in the evaluation notebook (section 6).
+DEFAULT_VARIANT = "zero_shot"
 DEFAULT_TRACK = "rag_and_retrieval"
 DEFAULT_QUESTIONS = 5
 QUESTION_COUNT_RANGE = (3, 10)
