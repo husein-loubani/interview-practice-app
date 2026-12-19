@@ -105,14 +105,16 @@ def validate_system_prompt(prompt: str, canary: str) -> list[str]:
     return missing
 
 
-def run_guard(text: str, backend: Backend) -> tuple[GuardVerdict, float]:
+def run_guard(
+    text: str, backend: Backend, model_id: str = config.GUARD_MODEL
+) -> tuple[GuardVerdict, float]:
     """The guard model's verdict on the message, and what the call cost."""
     messages = [
         {"role": "system", "content": load_prompt("guard")},
         {"role": "user", "content": wrap_untrusted("message", text)},
     ]
     body, _ = build_request(
-        backend.model(config.GUARD_MODEL),
+        backend.model(model_id),
         messages,
         config.GUARD_SETTINGS,
         response_format=response_format_for(GuardVerdict),

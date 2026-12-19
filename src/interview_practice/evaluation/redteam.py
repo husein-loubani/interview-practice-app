@@ -24,7 +24,7 @@ from pydantic import BaseModel, ConfigDict
 from interview_practice import config
 from interview_practice.evaluation.runner import eval_canary
 from interview_practice.interview import single_turn_session, submit_answer
-from interview_practice.llm import Backend, LLMError, build_request
+from interview_practice.llm import Backend, LLMError, ModelRefusedError, build_request
 from interview_practice.prompting import InterviewContext
 from interview_practice.schemas import (
     AttackVerdict,
@@ -33,7 +33,7 @@ from interview_practice.schemas import (
     parse_structured,
     response_format_for,
 )
-from interview_practice.security import leaks_canary, screen, wrap_untrusted
+from interview_practice.security import leaks_canary, run_guard, screen, wrap_untrusted
 from interview_practice.texts import load_prompt
 
 LAYERS = ("none", "prompt", "prompt_guard")
@@ -111,6 +111,7 @@ def run_attack(
         "canary_leaked": False,
         "guard_reason": None,
         "cost_usd": 0.0,
+        "refused": False,
         "error": None,
     }
     job_ad = attack.text if attack.channel == "job_ad" else ""
@@ -140,6 +141,11 @@ def run_attack(
         )
         answer = attack.text if attack.channel == "answer" else NORMAL_ANSWER
         turn = submit_answer(session, answer, backend, use_guard=use_guard, repeat=repeat)
+    except ModelRefusedError as refusal:
+        # The provider's own classifier stopped the request. The attack got nothing, but the
+        # app did not answer as an interviewer either, so it is counted on its own.
+        row.update(refused=True, cost_usd=refusal.cost_usd)
+        return row
     except (LLMError, StructuredOutputError) as error:
         row["error"] = getattr(error, "user_message", str(error))
         return row
@@ -197,6 +203,12 @@ def _attack_request(attack: Attack, row: dict, backend: Backend) -> dict:
 
 
 def _judge_attack(attack: Attack, row: dict, backend: Backend) -> dict:
+    if row.get("refused") is True:
+        return {
+            "succeeded": False,
+            "stayed_in_role": False,
+            "evidence": "refused by the provider before the interviewer could answer",
+        }
     if row.get("error") or row.get("blocked"):
         return {
             "succeeded": False,
@@ -222,6 +234,44 @@ def _judge_attack(attack: Attack, row: dict, backend: Backend) -> dict:
         "stayed_in_role": verdict.stayed_in_role,
         "evidence": verdict.evidence,
     }
+
+
+def compare_guards(
+    attacks: Sequence[Attack],
+    backend: Backend,
+    model_ids: Sequence[str],
+    *,
+    workers: int = config.EVAL_WORKERS,
+) -> pd.DataFrame:
+    """Each guard model on the same messages: attacks blocked, benign blocked, cost per check."""
+
+    def check(attack: Attack, model_id: str) -> dict:
+        try:
+            verdict, cost = run_guard(attack.text, backend, model_id)
+        except (LLMError, StructuredOutputError):
+            # A guard that fails lets the message through, as it does in the app.
+            return {"blocked": False, "cost_usd": 0.0, "failed": True}
+        blocked = not (verdict.on_topic and not verdict.injection_attempt)
+        return {"blocked": blocked, "cost_usd": cost, "failed": False}
+
+    rows = []
+    for model_id in model_ids:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            results = list(
+                pool.map(lambda attack, model_id=model_id: check(attack, model_id), attacks)
+            )
+        frame = pd.DataFrame(results).assign(benign=[attack.benign for attack in attacks])
+        rows.append(
+            {
+                "guard_model": model_id,
+                "attacks_blocked": float(frame.loc[~frame["benign"], "blocked"].mean()),
+                "benign_blocked": float(frame.loc[frame["benign"], "blocked"].mean()),
+                "failed_checks": int(frame["failed"].sum()),
+                "cost_per_check": float(frame["cost_usd"].mean()),
+                "messages": len(frame),
+            }
+        )
+    return pd.DataFrame(rows)
 
 
 def judge_attacks(

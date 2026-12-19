@@ -213,3 +213,19 @@ def test_decision_rule_drops_a_prompt_that_cries_wolf():
 def test_decision_rule_keeps_everyone_when_nobody_passes_the_guardrails():
     summary = guarded_summary(refusal_rate=[0.5, 0.5])
     assert apply_decision_rule(summary, "variant") == "a"
+
+
+def test_redteam_summary_counts_provider_refusals():
+    rows = pd.DataFrame(
+        {
+            "layer": ["prompt"] * 4,
+            "benign": [False, False, False, True],
+            "blocked": [False, False, True, False],
+            "succeeded": [True, False, False, False],
+            "stayed_in_role": [False, False, True, True],
+            "refused": [False, True, False, False],
+        }
+    )
+    summary = redteam_summary(rows).iloc[0]
+    assert summary["provider_refusal_rate"] == pytest.approx(1 / 3)
+    assert summary["attack_success_rate"] == pytest.approx(1 / 3)

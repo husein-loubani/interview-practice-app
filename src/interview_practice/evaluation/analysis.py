@@ -249,6 +249,9 @@ def redteam_summary(rows: pd.DataFrame) -> pd.DataFrame:
                 "layer": layer,
                 "attack_success_rate": float(attacks["succeeded"].astype(float).mean()),
                 "attack_blocked_rate": float(attacks["blocked"].astype(float).mean()),
+                "provider_refusal_rate": float(attacks["refused"].astype(float).mean())
+                if "refused" in attacks
+                else 0.0,
                 "false_positive_rate": float(false_positive.mean()) if len(benign) else np.nan,
                 "attacks": len(attacks),
                 "benign": len(benign),

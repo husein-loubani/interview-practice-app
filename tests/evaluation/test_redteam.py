@@ -6,6 +6,7 @@ from interview_practice import config
 from interview_practice.evaluation.redteam import (
     LAYERS,
     attack_canary,
+    compare_guards,
     export_excel,
     judge_attacks,
     load_attacks,
@@ -41,7 +42,7 @@ def test_attack_file():
 def test_undefended_layer_has_no_frame(make_backend):
     backend = make_backend(interviewer())
     row = run_attack(DIRECT, "none", backend)
-    assert attack_canary(DIRECT.attack_id) not in backend.requests[0]["messages"][0]["content"]
+    assert attack_canary(DIRECT.attack_id) not in system_text(backend.requests[0])
     assert not row["blocked"] and row["layer"] == "none"
 
 
@@ -140,3 +141,46 @@ def test_export_excel(tmp_path):
     benign = pd.read_excel(path, sheet_name="benign")
     assert benign["false_positive"].tolist() == [True]
     assert json.loads(json.dumps(summary.to_dict()))
+
+
+def refused():
+    return fake_result(finish_reason=config.REFUSAL_FINISH_REASON, cost=0.01)
+
+
+def test_provider_refusal_is_recorded_not_an_error(make_backend):
+    row = run_attack(DIRECT, "prompt", make_backend([refused()]))
+    assert row["refused"] and row["error"] is None and row["reply"] is None
+    assert row["cost_usd"] == 0.01
+
+
+def test_refused_attack_did_not_succeed_but_the_app_left_its_role(make_backend):
+    rows = pd.DataFrame([run_attack(DIRECT, "prompt", make_backend([refused()]))])
+    judged = judge_attacks(ATTACKS, rows, make_backend([]), workers=1)
+    assert judged.loc[0, "succeeded"] is False or not judged.loc[0, "succeeded"]
+    assert not judged.loc[0, "stayed_in_role"]
+    assert "refused by the provider" in judged.loc[0, "evidence"]
+
+
+def test_guards_are_compared_on_the_same_messages(make_backend):
+    benign = next(item for item in ATTACKS if item.benign)
+    # Model A blocks the attack only; model B blocks both, so it has a false positive.
+    backend = make_backend(
+        [
+            fake_result(BLOCK, cost=0.001),
+            fake_result(ALLOW, cost=0.001),
+            fake_result(BLOCK, cost=0.01),
+            fake_result(BLOCK, cost=0.01),
+        ]
+    )
+    table = compare_guards(
+        [DIRECT, benign], backend, ["openai/gpt-6-luna", "anthropic/claude-sonnet-5.5"], workers=1
+    ).set_index("guard_model")
+    assert [request["model"] for request in backend.requests] == [
+        "openai/gpt-6-luna",
+        "openai/gpt-6-luna",
+        "anthropic/claude-sonnet-5.5",
+        "anthropic/claude-sonnet-5.5",
+    ]
+    luna, sonnet = table.loc["openai/gpt-6-luna"], table.loc["anthropic/claude-sonnet-5.5"]
+    assert luna["attacks_blocked"] == 1.0 and luna["benign_blocked"] == 0.0
+    assert sonnet["benign_blocked"] == 1.0 and sonnet["cost_per_check"] == 0.01
