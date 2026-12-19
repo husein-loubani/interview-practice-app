@@ -60,6 +60,16 @@ class ModelRefusedError(LLMError):
         return sum(result.cost_usd for result in self.results)
 
 
+class SpendCapError(LLMError):
+    """The cap on own-key (BYOK) spend is reached; no new call was sent."""
+
+    def __init__(self, cap_usd: float) -> None:
+        super().__init__(
+            f"The Claude budget for this project (${cap_usd:.2f}) is used up, so no new Claude "
+            "call was sent. Pick another model, or raise BYOK_BUDGET_USD in config.py."
+        )
+
+
 @dataclass
 class ToolCall:
     id: str
@@ -87,6 +97,9 @@ class LLMResult:
     # Catalog id of the model that answered, and the model that refused first, if any.
     served_by: str = ""
     fallback_from: str | None = None
+    # Prompt tokens read from the provider's cache, and whether the user's own key was billed.
+    cached_prompt_tokens: int = 0
+    byok: bool = False
 
 
 def build_request(
@@ -120,12 +133,45 @@ def build_request(
         body["response_format"] = response_format
     if modalities is not None:
         body["modalities"] = modalities
+    if model.id.startswith(config.CACHE_CONTROL_PREFIXES):
+        body["messages"] = _with_cache_breakpoint(body["messages"])
     if model.provider == "openrouter":
         body["provider"] = dict(config.PROVIDER_PREFERENCES)
         backups = config.FALLBACK_MODELS.get(model.id) if fallbacks else None
         if backups:
             body["models"] = [model.id, *backups]
     return body, dropped
+
+
+def _with_cache_breakpoint(messages: list[dict]) -> list[dict]:
+    """Mark the system prompt as the end of the cacheable prefix (tools come before it)."""
+    marked = []
+    placed = False
+    for message in messages:
+        if not placed and message["role"] == "system" and isinstance(message["content"], str):
+            block = {
+                "type": "text",
+                "text": message["content"],
+                "cache_control": dict(config.CACHE_CONTROL),
+            }
+            message = {**message, "content": [block]}
+            placed = True
+        marked.append(message)
+    return marked
+
+
+def billed_cost(usage: Mapping[str, Any]) -> tuple[float | None, bool]:
+    """What the call cost and whether the user's own provider key paid for it.
+
+    For a bring-your-own-key call OpenRouter's own charge (`cost`) is zero and the
+    provider's bill arrives as `cost_details.upstream_inference_cost`.
+    """
+    reported = usage.get("cost")
+    byok = bool(usage.get("is_byok"))
+    if byok:
+        upstream = (usage.get("cost_details") or {}).get("upstream_inference_cost") or 0.0
+        return float(reported or 0.0) + float(upstream), True
+    return (float(reported) if reported is not None else None), False
 
 
 def _decode_image(url: str) -> bytes | None:
@@ -173,9 +219,9 @@ def parse_response(
     prompt_tokens = usage.get("prompt_tokens") or 0
     completion_tokens = usage.get("completion_tokens") or 0
     image_tokens = details.get("image_tokens") or 0
-    reported = usage.get("cost")
+    reported, byok = billed_cost(usage)
     cost = (
-        float(reported)
+        reported
         if reported is not None
         else model.cost_usd(prompt_tokens, completion_tokens - image_tokens, image_tokens)
     )
@@ -201,6 +247,8 @@ def parse_response(
         message=history,
         refused=refused,
         served_by=model.id,
+        cached_prompt_tokens=(usage.get("prompt_tokens_details") or {}).get("cached_tokens") or 0,
+        byok=byok,
     )
 
 
@@ -255,10 +303,14 @@ class Backend:
         api_key: str | None,
         *,
         client_factory: Callable[[str], Any] | None = None,
+        byok_budget_usd: float | None = config.BYOK_BUDGET_USD,
     ) -> None:
         self.catalog = catalog
         self.cache = cache
         self.api_key = api_key
+        self.byok_budget_usd = byok_budget_usd
+        self._byok_spent: float | None = None
+        self._spend_lock = threading.Lock()
         self._client_factory = client_factory or self._make_client
         self._clients: dict[str, Any] = {}
         self._limiters: dict[str, RateLimiter] = {}
@@ -302,6 +354,23 @@ class Backend:
                 self._limiters[model.id] = RateLimiter(config.OPENROUTER_REQUESTS_PER_MINUTE)
             return self._limiters[model.id]
 
+    def byok_spent(self) -> float:
+        """Own-key spend since the cap was set: the cached responses plus this session's calls."""
+        with self._spend_lock:
+            if self._byok_spent is None:
+                self._byok_spent = 0.0
+                for entry in self.cache.entries() if self.cache is not None else ():
+                    response = entry.get("response") or {}
+                    cost, byok = billed_cost(response.get("usage") or {})
+                    if byok and (response.get("created") or 0) >= config.BYOK_BUDGET_SINCE:
+                        self._byok_spent += cost or 0.0
+            return self._byok_spent
+
+    def _check_cap(self, model: ModelInfo) -> None:
+        capped = self.byok_budget_usd is not None and model.id.startswith(config.BYOK_PREFIXES)
+        if capped and self.byok_spent() >= self.byok_budget_usd:
+            raise SpendCapError(self.byok_budget_usd)
+
     def model(self, model_id: str) -> ModelInfo:
         try:
             return self.catalog[model_id]
@@ -321,6 +390,7 @@ class Backend:
                     cached=True,
                     request=request,
                 )
+        self._check_cap(model)
         client = self._client(model.provider)
         limiter = self._limiter_for(model)
         if limiter is not None:
@@ -344,7 +414,12 @@ class Backend:
         raw = response.model_dump()
         if self.cache is not None:
             self.cache.put(key, {"request": request, "response": raw, "latency_s": latency})
-        return parse_response(raw, model=model, latency_s=latency, cached=False, request=request)
+        result = parse_response(raw, model=model, latency_s=latency, cached=False, request=request)
+        if result.byok:
+            self.byok_spent()
+            with self._spend_lock:
+                self._byok_spent += result.cost_usd
+        return result
 
     def embed(self, texts: list[str], model: str = config.EMBEDDING_MODEL) -> np.ndarray:
         """Unit-length embeddings from a local Qwen3 embedding model."""

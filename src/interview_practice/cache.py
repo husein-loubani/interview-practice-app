@@ -17,7 +17,7 @@ import hashlib
 import json
 import os
 import tempfile
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -48,6 +48,14 @@ class ResponseCache:
             return json.loads(path.read_text(encoding="utf-8"))
         except (FileNotFoundError, json.JSONDecodeError):
             return None
+
+    def entries(self) -> Iterator[dict]:
+        """Every stored request and response, in no particular order."""
+        for path in self.root.glob("*/*.json"):
+            try:
+                yield json.loads(path.read_text(encoding="utf-8"))
+            except json.JSONDecodeError:
+                continue
 
     def put(self, key: str, response: dict) -> None:
         path = self._path(key)

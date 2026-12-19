@@ -11,6 +11,7 @@ from interview_practice.llm import (
     Backend,
     LLMError,
     ModelRefusedError,
+    SpendCapError,
     build_request,
     parse_response,
     send,
@@ -356,3 +357,104 @@ def test_send_passes_a_normal_reply_through(make_backend):
     backend = make_backend([fake_result("Hello")])
     result = send(backend, SONNET, MESSAGES)
     assert result.fallback_from is None and result.served_by == SONNET
+
+
+def test_anthropic_system_prompt_gets_a_cache_breakpoint(catalog):
+    messages = [{"role": "system", "content": "Rules"}, *MESSAGES]
+    body, _ = build_request(catalog[SONNET], messages)
+    assert body["messages"][0]["content"] == [
+        {"type": "text", "text": "Rules", "cache_control": {"type": "ephemeral"}}
+    ]
+    # The caller's history stays a plain string, so it can be sent to another model later.
+    assert messages[0]["content"] == "Rules" and body["messages"][1] == MESSAGES[0]
+
+
+def test_other_providers_keep_a_plain_system_prompt(luna, gemma):
+    messages = [{"role": "system", "content": "Rules"}, *MESSAGES]
+    for model in (luna, gemma):
+        assert build_request(model, messages)[0]["messages"][0]["content"] == "Rules"
+
+
+def test_cached_prompt_tokens_reported(luna):
+    raw = raw_text("hi", prompt_tokens=2_000)
+    raw["usage"]["prompt_tokens_details"] = {"cached_tokens": 1_800}
+    result = parse_response(raw, model=luna, latency_s=0.1, cached=False, request={})
+    assert result.cached_prompt_tokens == 1_800
+
+
+def byok_raw(cost, created=config.BYOK_BUDGET_SINCE + 60):
+    """A response billed to the user's own provider key: OpenRouter's own charge is zero."""
+    raw = raw_text("hello", cost=0.0)
+    raw["created"] = created
+    raw["usage"].update(is_byok=True, cost_details={"upstream_inference_cost": cost})
+    return raw
+
+
+def test_own_key_cost_is_the_upstream_cost(catalog):
+    result = parse_response(
+        byok_raw(0.007), model=catalog[SONNET], latency_s=0.1, cached=False, request={}
+    )
+    assert result.cost_usd == 0.007 and result.byok
+
+
+def test_balance_cost_ignores_the_upstream_copy(luna):
+    raw = raw_text("hi", cost=0.002)
+    raw["usage"].update(is_byok=False, cost_details={"upstream_inference_cost": 0.002})
+    result = parse_response(raw, model=luna, latency_s=0.1, cached=False, request={})
+    assert result.cost_usd == 0.002 and not result.byok
+
+
+def capped_backend(catalog, tmp_path, client, cap=1.0):
+    return Backend(
+        catalog,
+        ResponseCache(tmp_path),
+        api_key="k",
+        client_factory=lambda provider: client,
+        byok_budget_usd=cap,
+    )
+
+
+def test_own_key_spend_stops_at_the_cap(tmp_path, catalog):
+    client = CountingClient(byok_raw(0.6))
+    backend = capped_backend(catalog, tmp_path, client)
+    body, _ = build_request(catalog[SONNET], MESSAGES)
+    backend.complete(body, repeat=0)
+    backend.complete(body, repeat=1)
+    with pytest.raises(SpendCapError):
+        backend.complete(body, repeat=2)
+    assert client.calls == 2 and backend.byok_spent() == pytest.approx(1.2)
+
+
+def test_cap_counts_what_earlier_sessions_spent(tmp_path, catalog):
+    body, _ = build_request(catalog[SONNET], MESSAGES)
+    first = capped_backend(catalog, tmp_path, CountingClient(byok_raw(0.6)))
+    first.complete(body, repeat=0)
+    first.complete(body, repeat=1)
+    client = CountingClient(byok_raw(0.6))
+    with pytest.raises(SpendCapError):
+        capped_backend(catalog, tmp_path, client).complete(body, repeat=2)
+    assert client.calls == 0
+
+
+def test_spend_before_the_cap_was_set_does_not_count(tmp_path, catalog):
+    body, _ = build_request(catalog[SONNET], MESSAGES)
+    old = CountingClient(byok_raw(5.0, created=config.BYOK_BUDGET_SINCE - 60))
+    capped_backend(catalog, tmp_path, old).complete(body, repeat=0)
+    fresh = capped_backend(catalog, tmp_path, CountingClient(byok_raw(0.1)))
+    assert fresh.byok_spent() == 0.0
+    fresh.complete(body, repeat=1)
+
+
+def test_cached_answers_stay_free_under_a_spent_cap(tmp_path, catalog):
+    body, _ = build_request(catalog[SONNET], MESSAGES)
+    backend = capped_backend(catalog, tmp_path, CountingClient(byok_raw(2.0)))
+    backend.complete(body)
+    assert backend.complete(body).cached
+
+
+def test_cap_leaves_balance_models_alone(tmp_path, catalog):
+    sonnet, _ = build_request(catalog[SONNET], MESSAGES)
+    luna, _ = build_request(catalog[LUNA], MESSAGES)
+    backend = capped_backend(catalog, tmp_path, CountingClient(byok_raw(2.0)))
+    backend.complete(sonnet)
+    assert backend.complete(luna).text == "hello"

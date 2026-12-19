@@ -252,6 +252,21 @@ def test_single_turn_session_asks_the_question(make_backend):
         item, CTX, variant="few_shot", model_id=config.DEFAULT_MODEL, settings={}, defensive=False
     )
     assert undefended.canary not in undefended.messages[0]["content"]
+    follow_on = InterviewQuestion(**question("How would you evaluate it?"))
+    two = single_turn_session(
+        item,
+        CTX,
+        variant="few_shot",
+        model_id=config.DEFAULT_MODEL,
+        settings={},
+        follow_on=follow_on,
+    )
+    backend = make_backend([record(4), fake_result("Good. Next: How would you evaluate it?")])
+    turn = submit_answer(two, "It reorders passages.", backend, use_guard=False)
+    # With a question still to come, the turn is two calls and the model is not told to end.
+    tool_message = backend.requests[1]["messages"][-1]
+    assert json.loads(tool_message["content"])["next_question"] == "How would you evaluate it?"
+    assert len(backend.requests) == 2 and not turn.finished
     custom = single_turn_session(
         item,
         CTX,

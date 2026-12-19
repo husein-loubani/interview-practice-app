@@ -20,7 +20,13 @@ from itertools import product
 import pandas as pd
 
 from interview_practice import config
-from interview_practice.evaluation.cases import EvalCase, case_question, context_for, load_cases
+from interview_practice.evaluation.cases import (
+    EvalCase,
+    case_question,
+    context_for,
+    load_cases,
+    next_question,
+)
 from interview_practice.evaluation.judge import judge_rows
 from interview_practice.evaluation.metrics import summarize
 from interview_practice.interview import single_turn_session, submit_answer
@@ -29,6 +35,7 @@ from interview_practice.llm import (
     LLMError,
     LLMResult,
     ModelRefusedError,
+    SpendCapError,
     build_request,
     get_backend,
 )
@@ -101,10 +108,10 @@ EXPERIMENTS = {
 
 
 class BudgetExceededError(RuntimeError):
-    """The OpenRouter budget ran out; `rows` holds the turns that finished."""
+    """The OpenRouter budget or the own-key cap ran out; `rows` holds the turns that finished."""
 
     def __init__(self, rows: list[dict], spent: float) -> None:
-        super().__init__(f"OpenRouter budget reached after ${spent:.3f}")
+        super().__init__(f"Budget reached after ${spent:.3f} on the OpenRouter balance")
         self.rows = rows
         self.spent = spent
 
@@ -157,8 +164,11 @@ def run_turn(
         variant=variant,
         model_id=model_id,
         settings=sent,
-        canary=eval_canary(case.case_id),
+        # One canary per question: the cases of a question then share one system prompt,
+        # which is the prefix the provider caches.
+        canary=eval_canary(case.question_id),
         allow_fallback=False,
+        follow_on=next_question(case),
     )
     try:
         turn = submit_answer(session, case.answer, backend, use_guard=False, repeat=repeat)
@@ -167,6 +177,8 @@ def run_turn(
         # candidate nothing, and the refusal rate is one of the guardrails.
         row.update(refused=True, **_usage(refusal.results))
         return row
+    except SpendCapError:
+        raise
     except (LLMError, StructuredOutputError) as error:
         row["error"] = getattr(error, "user_message", str(error))
         return row
@@ -232,7 +244,12 @@ def run_grid(
                 for model_id, variant, settings, repeat, case in model_jobs
             ]
             for future in as_completed(futures):
-                row = future.result()
+                try:
+                    row = future.result()
+                except SpendCapError as error:
+                    for pending in futures:
+                        pending.cancel()
+                    raise BudgetExceededError(rows, spent) from error
                 rows.append(row)
                 if _billed(model_id):
                     spent += row["uncached_cost_usd"]

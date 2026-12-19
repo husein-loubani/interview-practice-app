@@ -3,7 +3,13 @@ import json
 import pytest
 
 from interview_practice import config
-from interview_practice.evaluation.cases import EvalCase, case_question, context_for, load_cases
+from interview_practice.evaluation.cases import (
+    EvalCase,
+    case_question,
+    context_for,
+    load_cases,
+    next_question,
+)
 
 
 def test_cases_file_valid():
@@ -75,4 +81,6 @@ def test_case_question_and_context():
     )
     assert case_question(case).question == "Q?" and case_question(case).key_points == ["a"]
     context = context_for(case)
-    assert context.track == "coding" and context.difficulty == "hard" and context.num_questions == 1
+    assert context.track == "coding" and context.difficulty == "hard" and context.num_questions == 2
+    follow_on = next_question(case)
+    assert follow_on.question == config.EVAL_NEXT_QUESTION and follow_on.track == "coding"

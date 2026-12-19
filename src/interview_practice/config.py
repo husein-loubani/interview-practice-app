@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from pathlib import Path
 
 # Paths
@@ -73,6 +74,11 @@ FALLBACK_MODELS = {"openai/gpt-6-luna": ("openai/gpt-6.1-sol",)}
 # provider and keeps the conversation there.
 REFUSAL_FINISH_REASON = "content_filter"
 REFUSAL_FALLBACKS = {"anthropic/claude-sonnet-5.5": "openai/gpt-6-luna"}
+# Prompt caching: Anthropic needs an explicit breakpoint, which goes on the system prompt
+# (tools and system form the cached prefix; a cached read costs a twentieth of fresh input).
+# OpenAI models cache repeated prefixes by themselves.
+CACHE_CONTROL_PREFIXES = ("anthropic/",)
+CACHE_CONTROL = {"type": "ephemeral"}
 REFUSED_MESSAGE = (
     "The model declined this request and no backup model could answer it. "
     "Rephrase your message or pick another model."
@@ -257,6 +263,16 @@ OPENROUTER_BUDGET_USD = 4.5
 # Models billed to Hussein's own provider key through OpenRouter BYOK, not to the
 # OpenRouter balance.
 BYOK_PREFIXES = ("anthropic/",)
+# Cap on what those models may spend from that key, counted from the response cache
+# (every paid answer is stored there) since the moment the cap was agreed. The backend
+# refuses new own-key calls once it is reached; cached answers stay free.
+BYOK_BUDGET_USD = 22.0
+BYOK_BUDGET_SINCE = datetime(2026, 12, 19, 21, 30, tzinfo=timezone.utc).timestamp()
+# The question every evaluated turn has next in its plan. With a question still to come the
+# model gives feedback and moves on, as in a real interview, instead of ending the session
+# with a third call.
+EVAL_NEXT_QUESTION = "Which metric would you watch first after shipping this, and why?"
+EVAL_NEXT_KEY_POINTS = ("a metric tied to the user's goal", "how it would be measured")
 CRITIQUE_SETTINGS = {"reasoning_effort": "medium", "max_tokens": 8000}
 PROBE_SETTINGS = {"max_tokens": 200}
 PROBE_SEED = 7

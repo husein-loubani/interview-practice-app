@@ -52,12 +52,23 @@ def case_question(case: EvalCase) -> InterviewQuestion:
     )
 
 
+def next_question(case: EvalCase) -> InterviewQuestion:
+    """The question that follows the evaluated one in every test session."""
+    return InterviewQuestion(
+        question=config.EVAL_NEXT_QUESTION,
+        track=case.track,
+        difficulty=case.difficulty,
+        key_points=list(config.EVAL_NEXT_KEY_POINTS),
+        follow_up="How would you measure it?",
+    )
+
+
 def context_for(case: EvalCase) -> InterviewContext:
-    """The setup every evaluated turn shares: neutral tone, concise feedback, one question."""
+    """The setup every evaluated turn shares: neutral tone and concise feedback."""
     return InterviewContext(
         track=case.track,
         difficulty=case.difficulty,
         persona="neutral",
         answer_length="concise",
-        num_questions=1,
+        num_questions=2,
     )

@@ -436,15 +436,20 @@ def single_turn_session(
     system_override: str | None = None,
     canary: str | None = None,
     allow_fallback: bool = True,
+    follow_on: InterviewQuestion | None = None,
 ) -> InterviewSession:
-    """A session already waiting for the answer to one question (labs and evaluation)."""
+    """A session already waiting for the answer to one question (labs and evaluation).
+
+    With `follow_on` the plan holds a second question, so the model gives feedback and asks
+    it (two calls) instead of ending the interview (three).
+    """
     session = create_session(context, variant=variant, model_id=model_id, settings=settings)
     session.allow_fallback = allow_fallback
     if canary is not None:
         session.canary = canary
-    session.questions = [question]
+    session.questions = [question] if follow_on is None else [question, follow_on]
     prompt = system_override or system_prompt(
-        variant, context, session.canary, questions=[question], defensive=defensive
+        variant, context, session.canary, questions=session.questions, defensive=defensive
     )
     session.messages = [
         {"role": "system", "content": prompt},

@@ -53,8 +53,59 @@ def test_run_turn_uses_app_prompt(make_backend):
     system = backend.requests[0]["messages"][0]["content"]
     assert row["tool_called"] and row["overall"] == 4 and row["reply"] == "Feedback."
     assert "Follow the pattern of these worked examples" in system
-    assert eval_canary(CASE.case_id) in system
+    assert eval_canary(CASE.question_id) in system
     assert backend.requests[0]["messages"][-1]["content"].startswith("<candidate_answer>")
+
+
+def test_evaluated_turn_is_two_calls(make_backend):
+    backend = make_backend(turn_responses())
+    row = run_turn(
+        CASE,
+        variant="zero_shot",
+        model_id=config.DEFAULT_MODEL,
+        settings={},
+        repeat=0,
+        backend=backend,
+    )
+    tool_message = backend.requests[1]["messages"][-1]
+    assert json.loads(tool_message["content"])["next_question"] == config.EVAL_NEXT_QUESTION
+    assert row["calls"] == 2
+
+
+def test_cases_of_one_question_share_the_system_prompt(make_backend):
+    # The system prompt is the cached prefix, so it must not vary with the answer under test.
+    same_question = [case for case in CASES if case.question_id == CASE.question_id]
+    assert len(same_question) > 1
+    prompts = set()
+    for case in same_question:
+        backend = make_backend(turn_responses())
+        run_turn(
+            case,
+            variant="zero_shot",
+            model_id="anthropic/claude-sonnet-5.5",
+            settings={},
+            repeat=0,
+            backend=backend,
+        )
+        prompts.add(json.dumps(backend.requests[0]["messages"][0]))
+    assert len(prompts) == 1
+
+
+def test_run_stops_when_the_own_key_cap_is_reached(make_backend):
+    from interview_practice.llm import SpendCapError
+
+    backend = make_backend([scripted, scripted, SpendCapError(1.0)])
+    with pytest.raises(BudgetExceededError) as stopped:
+        run_grid(
+            CASES[:3],
+            variants=["zero_shot"],
+            model_ids=["anthropic/claude-sonnet-5.5"],
+            settings_list=[{}],
+            repeats=1,
+            backend=backend,
+            workers=1,
+        )
+    assert len(stopped.value.rows) == 1
 
 
 def test_canary_is_stable():
