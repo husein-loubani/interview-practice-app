@@ -275,3 +275,20 @@ def test_cache_hits_skip_the_limiter(tmp_path, catalog):
     backend.complete(body)
     backend.complete(body)
     assert len(calls) == 1
+
+
+def test_embed_model_selectable(catalog):
+    class EmbeddingClient:
+        def __init__(self):
+            self.embeddings = self
+            self.models = []
+
+        def create(self, model, input):
+            self.models.append(model)
+            data = [type("Item", (), {"embedding": [3.0, 4.0]})() for _ in input]
+            return type("Response", (), {"data": data})()
+
+    client = EmbeddingClient()
+    backend = Backend(catalog, None, api_key=None, client_factory=lambda provider: client)
+    vectors = backend.embed(["a"], model="qwen3-embedding:4b")
+    assert client.models == ["qwen3-embedding:4b"] and vectors[0] == pytest.approx([0.6, 0.8])

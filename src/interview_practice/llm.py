@@ -324,11 +324,11 @@ class Backend:
             self.cache.put(key, {"request": request, "response": raw, "latency_s": latency})
         return parse_response(raw, model=model, latency_s=latency, cached=False, request=request)
 
-    def embed(self, texts: list[str]) -> np.ndarray:
-        """Unit-length embeddings from the local Qwen3 embedding model."""
+    def embed(self, texts: list[str], model: str = config.EMBEDDING_MODEL) -> np.ndarray:
+        """Unit-length embeddings from a local Qwen3 embedding model."""
         client = self._client("ollama")
         try:
-            response = client.embeddings.create(model=config.EMBEDDING_MODEL, input=texts)
+            response = client.embeddings.create(model=model, input=texts)
         except (openai.APIConnectionError, openai.APIStatusError) as error:
             raise LLMError("The local embedding model is unavailable.") from error
         vectors = np.array([item.embedding for item in response.data], dtype=float)

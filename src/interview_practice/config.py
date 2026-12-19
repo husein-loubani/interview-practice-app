@@ -49,6 +49,8 @@ OPENROUTER_CHAT_MODELS = (
 )
 LOCAL_CHAT_MODEL = "gemma4:latest"
 EMBEDDING_MODEL = "qwen3-embedding:0.6b"
+# The larger sibling the question-memory section compares against.
+LARGER_EMBEDDING_MODEL = "qwen3-embedding:4b"
 IMAGE_MODEL = "google/gemini-3.1-flash-image"
 GUARD_MODEL = DEFAULT_MODEL
 JUDGE_MODEL = "anthropic/claude-sonnet-5.5"
