@@ -2,6 +2,8 @@
 
 import streamlit as st
 
+from interview_practice import ui
+
 st.set_page_config(
     page_title="AI Engineer Interview Practice",
     page_icon=":material/record_voice_over:",
@@ -25,4 +27,5 @@ pages = {
         st.Page("app_pages/evaluation.py", title="Evaluation", icon=":material/monitoring:"),
     ],
 }
+ui.apply_styles()
 st.navigation(pages).run()

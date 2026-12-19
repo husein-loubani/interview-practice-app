@@ -167,3 +167,53 @@ def cost_caption(cost_usd: float, tokens: int) -> None:
 
 def money(value: float) -> str:
     return f"${value:.4f}"
+
+
+STYLE = """
+<style>
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ink: #1f2933;
+  --brand: #2f5d8a;
+}
+/* Press feedback: the button confirms it heard the click. */
+.stButton button, .stDownloadButton button, .stFormSubmitButton button {
+  transition: transform 160ms var(--ease-out), background-color 160ms ease;
+}
+.stButton button:active, .stDownloadButton button:active, .stFormSubmitButton button:active {
+  transform: scale(0.97);
+}
+/* Visible keyboard focus in the brand color instead of the browser default. */
+button:focus-visible, textarea:focus-visible, input:focus-visible, [role="radio"]:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+::selection { background: rgba(47, 93, 138, 0.18); }
+.score-pill {
+  display: inline-block;
+  padding: 0.1rem 0.6rem;
+  border-radius: 999px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  margin-right: 0.5rem;
+}
+.score-low { background: #f6dcd8; color: #7a2419; }
+.score-mid { background: #f3e7c9; color: #6b4e07; }
+.score-high { background: #d6ece3; color: #1d5a42; }
+.score-detail { color: #52606d; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) {
+  .stButton button:active, .stDownloadButton button:active { transform: none; }
+}
+</style>
+"""
+SCORE_LEVELS = ((2, "score-low"), (3, "score-mid"), (5, "score-high"))
+
+
+def apply_styles() -> None:
+    st.html(STYLE)
+
+
+def score_badge(score: int) -> str:
+    """A pill whose tint says at a glance whether the answer was weak, fair or strong."""
+    level = next(name for ceiling, name in SCORE_LEVELS if score <= ceiling)
+    return f'<span class="score-pill {level}">{score}/5</span>'

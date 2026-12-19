@@ -257,3 +257,11 @@ def temperature_diversity(table: pd.DataFrame) -> Figure:
         ylim=(0, 1.08),
     )
     return figure
+
+
+def save_figure(figure: Figure, section: str, name: str, root=config.FIGURES_DIR) -> Figure:
+    """Write the figure to `reports/figures/<section>/<name>.png` and return it for display."""
+    directory = root / section
+    directory.mkdir(parents=True, exist_ok=True)
+    figure.savefig(directory / f"{name}.png", dpi=config.FIGURE_DPI, bbox_inches="tight")
+    return figure

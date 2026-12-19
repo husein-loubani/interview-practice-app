@@ -23,8 +23,9 @@ CANDIDATE_AVATAR = ":material/person:"
 def score_line(assessment) -> str:
     scores = assessment.scores
     return (
-        f"**Score: {assessment.overall}/5** · correctness {scores.correctness} · depth "
-        f"{scores.depth} · communication {scores.communication} · structure {scores.structure}"
+        f"{ui.score_badge(assessment.overall)}<span class='score-detail'>correctness "
+        f"{scores.correctness} · depth {scores.depth} · communication {scores.communication} · "
+        f"structure {scores.structure}</span>"
     )
 
 
@@ -119,11 +120,26 @@ def scoreboard(session) -> None:
     st.button("Start a new interview", key="new_interview", on_click=reset)
 
 
+def interviewer_card(session, avatar) -> None:
+    context = session.context
+    with st.container(border=True):
+        picture, text = st.columns([1, 6], vertical_alignment="center")
+        if isinstance(avatar, bytes):
+            picture.image(avatar, width=72)
+        else:
+            picture.markdown(f"## {avatar}")
+        text.markdown(
+            f"**Your interviewer** · {context.persona} style  \n"
+            f"{config.TRACKS.get(context.track, context.track)} · {context.difficulty} · "
+            f"{len(session.questions)} questions"
+        )
+
+
 def render_message(message: dict, avatar) -> None:
     is_candidate = message["role"] == "user"
     with st.chat_message(message["role"], avatar=CANDIDATE_AVATAR if is_candidate else avatar):
         if message.get("score"):
-            st.markdown(message["score"])
+            st.markdown(message["score"], unsafe_allow_html=True)
         st.markdown(message["content"])
         if message.get("details"):
             with st.expander("Strengths, gaps and errors"):
@@ -161,6 +177,7 @@ def interview_view(session) -> None:
     with side:
         scoreboard(session)
     with chat_column:
+        interviewer_card(session, avatar)
         for note in st.session_state.get("notes", []):
             st.info(note)
         for message in st.session_state.chat:

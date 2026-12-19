@@ -94,3 +94,9 @@ def test_prompt_lab_hides_unsupported_settings(patched_app):
     at = patched_app.switch_page("app_pages/prompt_lab.py").run()
     labels = [item.label for item in [*at.slider, *at.select_slider]]
     assert "Temperature" not in labels and "Reasoning effort" in labels
+
+
+def test_score_badge_levels():
+    assert 'score-low">2/5' in ui.score_badge(2)
+    assert 'score-mid">3/5' in ui.score_badge(3)
+    assert 'score-high">5/5' in ui.score_badge(5)

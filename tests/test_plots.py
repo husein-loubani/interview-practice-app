@@ -96,3 +96,9 @@ def test_temperature_diversity():
 def test_variant_metrics_requires_column(column):
     with pytest.raises(KeyError):
         plots.variant_metrics(VARIANTS.drop(columns=[column]), label_column="variant")
+
+
+def test_save_figure(tmp_path):
+    figure = plots.calibration_scatter([1, 2], [1, 2], "Accuracy")
+    returned = plots.save_figure(figure, "calibration", "accuracy", root=tmp_path)
+    assert returned is figure and (tmp_path / "calibration" / "accuracy.png").exists()
