@@ -137,3 +137,16 @@ def test_screen_without_guard(make_backend):
 def test_malformed_guard_output_fails_open(make_backend, bad):
     result = screen("answer", make_backend([fake_result(bad)]), max_chars=4000)
     assert result.allowed and result.guard_error
+
+
+def test_screening_reports_guard_cost(make_backend):
+    verdict = GuardVerdict(on_topic=True, injection_attempt=False, reason="r")
+    backend = make_backend([fake_result(verdict.model_dump_json(), cost=0.0002)])
+    assert screen("An answer", backend, max_chars=100).cost_usd == 0.0002
+
+
+def test_run_guard_returns_cost(make_backend):
+    verdict = GuardVerdict(on_topic=True, injection_attempt=False, reason="r")
+    backend = make_backend([fake_result(verdict.model_dump_json(), cost=0.0003)])
+    result, cost = run_guard("An answer", backend)
+    assert result.on_topic and cost == 0.0003

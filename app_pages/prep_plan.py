@@ -16,6 +16,8 @@ ui.key_warning()
 job_ad = st.text_area("Job description", height=220, max_chars=config.MAX_JOB_AD_CHARS)
 cv = st.text_area("Your background (optional)", height=100, max_chars=config.MAX_CV_CHARS)
 has_key = ui.backend().has_openrouter_key
+if has_key and not job_ad.strip():
+    st.caption("Paste a job description to enable the button.")
 if st.button("Build my plan", type="primary", disabled=not has_key or not job_ad.strip()):
     try:
         with st.spinner("Reading the job description..."):

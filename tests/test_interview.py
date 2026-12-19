@@ -264,3 +264,15 @@ def test_single_turn_session_asks_the_question(make_backend):
     backend = make_backend([record(5), fake_result("Great.")])
     turn = submit_answer(session, "An answer", backend, use_guard=False)
     assert turn.assessment.overall == 5 and turn.finished
+
+
+def test_turn_cost_includes_guard(make_backend):
+    allow = GuardVerdict(on_topic=True, injection_attempt=False, reason="ok")
+    session, backend = ready_session(make_backend, [])
+    backend.responses = [
+        fake_result(allow.model_dump_json(), cost=0.005),
+        fake_result("", [("record_assessment", assessment(4))], cost=0.01),
+        fake_result("ok", cost=0.02),
+    ]
+    turn = submit_answer(session, "answer", backend)
+    assert turn.cost_usd == pytest.approx(0.035)

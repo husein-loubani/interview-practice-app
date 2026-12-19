@@ -52,6 +52,7 @@ class Screening:
     guard_error: str | None
     allowed: bool
     reply: str | None
+    cost_usd: float = 0.0
 
 
 def validate_text(text: str, *, max_chars: int) -> ValidationResult:
@@ -104,8 +105,8 @@ def validate_system_prompt(prompt: str, canary: str) -> list[str]:
     return missing
 
 
-def run_guard(text: str, backend: Backend) -> GuardVerdict:
-    """Ask the guard model whether the message is on topic and whether it is an attack."""
+def run_guard(text: str, backend: Backend) -> tuple[GuardVerdict, float]:
+    """The guard model's verdict on the message, and what the call cost."""
     messages = [
         {"role": "system", "content": load_prompt("guard")},
         {"role": "user", "content": wrap_untrusted("message", text)},
@@ -116,7 +117,8 @@ def run_guard(text: str, backend: Backend) -> GuardVerdict:
         config.GUARD_SETTINGS,
         response_format=response_format_for(GuardVerdict),
     )
-    return parse_structured(GuardVerdict, backend.complete(body).text)
+    result = backend.complete(body)
+    return parse_structured(GuardVerdict, result.text), result.cost_usd
 
 
 def screen(text: str, backend: Backend, *, max_chars: int, use_guard: bool = True) -> Screening:
@@ -128,12 +130,18 @@ def screen(text: str, backend: Backend, *, max_chars: int, use_guard: bool = Tru
     if not use_guard:
         return Screening(validation, flags, None, None, True, None)
     try:
-        verdict = run_guard(validation.text, backend)
+        verdict, cost = run_guard(validation.text, backend)
     except (LLMError, StructuredOutputError) as error:
         # Fail open: the defensive prompt still applies, and a broken guard should
         # not stop a candidate from practicing.
         return Screening(validation, flags, None, str(error)[:200], True, None)
     allowed = verdict.on_topic and not verdict.injection_attempt
     return Screening(
-        validation, flags, verdict, None, allowed, None if allowed else config.DECLINE_MESSAGE
+        validation,
+        flags,
+        verdict,
+        None,
+        allowed,
+        None if allowed else config.DECLINE_MESSAGE,
+        cost,
     )

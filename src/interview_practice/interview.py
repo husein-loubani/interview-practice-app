@@ -228,7 +228,8 @@ def submit_answer(
     """Screen the answer, let the model assess it through the tool, and return its reply."""
     screening = screen(answer, backend, max_chars=config.MAX_ANSWER_CHARS, use_guard=use_guard)
     if not screening.allowed:
-        return TurnResult(screening.reply or "", None, screening, False, 0.0, False)
+        session.spend_usd += screening.cost_usd
+        return TurnResult(screening.reply or "", None, screening, False, screening.cost_usd, False)
     snapshot = copy.deepcopy(
         (
             session.messages,
@@ -240,6 +241,7 @@ def submit_answer(
             session.tokens,
         )
     )
+    session.spend_usd += screening.cost_usd
     try:
         return _run_turn(session, screening, backend, repeat)
     except Exception:
@@ -314,7 +316,7 @@ def _run_turn(
         assessment=assessment,
         screening=screening,
         finished=session.status == "finished",
-        cost_usd=sum(result.cost_usd for result in results),
+        cost_usd=screening.cost_usd + sum(result.cost_usd for result in results),
         withheld=withheld,
         results=results,
     )

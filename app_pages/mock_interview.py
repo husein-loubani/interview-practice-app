@@ -16,8 +16,8 @@ from interview_practice.prompting import InterviewContext
 from interview_practice.schemas import StructuredOutputError
 from interview_practice.security import validate_text
 
-INTERVIEWER_FALLBACK = "🧑‍💼"
-CANDIDATE_AVATAR = "🙂"
+INTERVIEWER_FALLBACK = ":material/badge:"
+CANDIDATE_AVATAR = ":material/person:"
 
 
 def score_line(assessment) -> str:
@@ -45,9 +45,20 @@ def setup_form():
         index=list(config.TRACKS).index(config.DEFAULT_TRACK),
         format_func=config.TRACKS.get,
     )
-    difficulty = left.radio("Difficulty", config.DIFFICULTIES, index=1, horizontal=True)
-    persona = right.radio("Interviewer style", config.PERSONAS, index=1, horizontal=True)
-    length = right.radio("Feedback length", config.ANSWER_LENGTHS, horizontal=True)
+    difficulty = left.radio(
+        "Difficulty", config.DIFFICULTIES, index=1, horizontal=True, format_func=str.capitalize
+    )
+    persona = right.radio(
+        "Interviewer style",
+        config.PERSONAS,
+        index=1,
+        horizontal=True,
+        format_func=str.capitalize,
+        help="Friendly encourages, neutral stays even, strict presses on every vague claim.",
+    )
+    length = right.radio(
+        "Feedback length", config.ANSWER_LENGTHS, horizontal=True, format_func=str.capitalize
+    )
     low, high = config.QUESTION_COUNT_RANGE
     count = left.slider("Number of questions", low, high, config.DEFAULT_QUESTIONS)
     with st.expander("Tailor it to a job (optional)"):
@@ -82,12 +93,12 @@ def setup_form():
 
 
 def scoreboard(session) -> None:
-    st.subheader("Scoreboard")
+    st.markdown("#### Your progress")
     answered, total = len(session.assessments), len(session.questions)
     st.progress(answered / total if total else 0.0, text=f"{answered} of {total} answered")
     if session.assessments:
         average = sum(item.overall for item in session.assessments) / answered
-        st.metric("Average score", f"{average:.1f} / 5")
+        st.metric("Average so far", f"{average:.1f} / 5")
         st.dataframe(
             [
                 {
@@ -183,9 +194,7 @@ def report_section(session) -> None:
 
 
 st.title("Mock interview")
-st.caption(
-    "Practice for AI Engineer interviews. Model and prompt choices live in the Developer section."
-)
+
 ui.key_warning()
 current = st.session_state.get("interview")
 if current is None:

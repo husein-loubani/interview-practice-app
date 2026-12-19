@@ -13,7 +13,9 @@ st.write(
     "with what a 1, a 3 and a 5 look like."
 )
 ui.key_warning()
-round_type = st.radio("Round", ["technical", "behavioral"], horizontal=True)
+round_type = st.radio(
+    "Round", ["technical", "behavioral"], horizontal=True, format_func=str.capitalize
+)
 track = st.selectbox("Focus", list(config.TRACKS), format_func=config.TRACKS.get)
 if st.button("Write the guidelines", type="primary", disabled=not ui.backend().has_openrouter_key):
     try:

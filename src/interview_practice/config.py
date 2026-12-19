@@ -84,7 +84,7 @@ SETTING_DEFAULTS = {
     "top_p": 1.0,
 }
 SETTING_RANGES = {
-    "max_tokens": (64, 8000, 64),
+    "max_tokens": (100, 8000, 100),
     "temperature": (0.0, 2.0, 0.1),
     "top_p": (0.05, 1.0, 0.05),
     "seed": (0, 10_000, 1),

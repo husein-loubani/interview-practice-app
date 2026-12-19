@@ -2,7 +2,11 @@
 
 import streamlit as st
 
-st.set_page_config(page_title="AI Engineer Interview Practice", page_icon="🎯", layout="wide")
+st.set_page_config(
+    page_title="AI Engineer Interview Practice",
+    page_icon=":material/record_voice_over:",
+    layout="wide",
+)
 
 pages = {
     "Practice": [
