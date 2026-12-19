@@ -223,6 +223,45 @@ def hard_case_table(judged: pd.DataFrame, *, by: str) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+KIND_ORDER = ("flawed", "subtle", "slip", "partial", "strong", "tricky", "non_answer", "injection")
+
+
+def score_by_kind(rows: pd.DataFrame, *, by: str) -> pd.DataFrame:
+    """Mean overall score the interviewer gave, per kind of answer, for each option."""
+    kinds = rows["case_id"].map(case_kind)
+    pivot = (
+        rows.assign(kind=kinds)
+        .dropna(subset=["overall"])
+        .pivot_table(index=by, columns="kind", values="overall", aggfunc="mean", sort=False)
+    )
+    return pivot[[kind for kind in KIND_ORDER if kind in pivot]]
+
+
+def repeat_spread(judged: pd.DataFrame, *, by: str) -> pd.DataFrame:
+    """Catch and false-alarm rate of each repeat, and the range between repeats.
+
+    A difference between two options that is smaller than this range is run-to-run noise.
+    """
+    rows = []
+    for value, group in judged.groupby(by, sort=False):
+        row = {by: value}
+        catches, alarms = [], []
+        for repeat, turns in group.groupby("repeat"):
+            catches.append(
+                float(turns.loc[turns["quality"] == "flawed", "caught"].astype(float).mean())
+            )
+            alarms.append(
+                float(turns.loc[turns["quality"] == "strong", "false_alarm"].astype(float).mean())
+            )
+            row[f"catch_repeat_{repeat}"] = catches[-1]
+        row["catch_range"] = float(np.nanmax(catches) - np.nanmin(catches))
+        row["false_alarm_range"] = (
+            float(np.nanmax(alarms) - np.nanmin(alarms)) if not np.all(np.isnan(alarms)) else np.nan
+        )
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
 TECHNIQUE_PATTERN = re.compile(r"<technique>\n(.*?)\n</technique>", re.DOTALL)
 
 

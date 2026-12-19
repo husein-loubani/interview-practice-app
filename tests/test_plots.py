@@ -102,3 +102,28 @@ def test_save_figure(tmp_path):
     figure = plots.calibration_scatter([1, 2], [1, 2], "Accuracy")
     returned = plots.save_figure(figure, "calibration", "accuracy", root=tmp_path)
     assert returned is figure and (tmp_path / "calibration" / "accuracy.png").exists()
+
+
+def test_refusal_bars_show_both_runs_per_variant():
+    table = pd.DataFrame(
+        {
+            "run": ["before the fix", "before the fix", "after the fix", "after the fix"],
+            "variant": ["zero_shot", "chain_of_thought", "zero_shot", "chain_of_thought"],
+            "calls": [359, 120, 336, 336],
+            "refused": [0, 120, 0, 0],
+            "refused_share": [0.0, 1.0, 0.0, 0.0],
+        }
+    )
+    figure = plots.refusal_bars(table)
+    check(figure)
+    labels = [text.get_text() for text in figure.axes[0].texts]
+    assert "120 of 120" in labels and figure.axes[0].get_legend() is not None
+
+
+def test_score_heatmap_annotates_every_cell():
+    pivot = pd.DataFrame(
+        {"flawed": [2.1, 2.8], "strong": [4.2, 4.3]}, index=["zero_shot", "rubric_anchored"]
+    )
+    figure = plots.score_heatmap(pivot, title="Mean overall score", xlabel="Kind of answer")
+    check(figure, bars=False)
+    assert len(figure.axes[0].texts) == 4

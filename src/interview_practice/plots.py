@@ -190,6 +190,82 @@ def memory_similarity(similarities: np.ndarray, kinds: np.ndarray, threshold: fl
     return figure
 
 
+def refusal_bars(table: pd.DataFrame) -> Figure:
+    """Share of interviewer calls the provider refused, per technique, before and after the fix."""
+    figure, (axis,) = _figure(width=9, height=4.2)
+    variants = [name for name in config.VARIANTS if name in set(table["variant"])]
+    runs = [name for name in ("before the fix", "after the fix") if name in set(table["run"])]
+    width = 0.8 / len(runs)
+    colors = {"before the fix": COLORS["warning"], "after the fix": COLORS["accent"]}
+    for index, run in enumerate(runs):
+        rows = table[table["run"] == run].set_index("variant").reindex(variants)
+        positions = np.arange(len(variants)) + (index - (len(runs) - 1) / 2) * width
+        shares = rows["refused_share"].fillna(0.0)
+        axis.bar(positions, shares, width=width, color=colors[run], label=run)
+        for position, share, refused, calls in zip(
+            positions, shares, rows["refused"], rows["calls"], strict=True
+        ):
+            if pd.notna(calls):
+                axis.text(
+                    position,
+                    share + 0.02,
+                    f"{int(refused)} of {int(calls)}",
+                    ha="center",
+                    va="bottom",
+                    fontsize=7,
+                    rotation=90,
+                )
+    axis.set_xticks(
+        np.arange(len(variants)),
+        [config.VARIANT_LABELS[name] for name in variants],
+        rotation=25,
+        ha="right",
+    )
+    axis.set(
+        title="Interviewer calls refused by the provider's classifier",
+        xlabel="Prompt technique",
+        ylabel="Share of calls refused",
+        ylim=(0, 1.35),
+    )
+    axis.set_yticks([0, 0.25, 0.5, 0.75, 1.0], ["0%", "25%", "50%", "75%", "100%"])
+    axis.legend(loc="upper left", bbox_to_anchor=(1.0, 1.0), frameon=False)
+    return figure
+
+
+def score_heatmap(pivot: pd.DataFrame, *, title: str, xlabel: str) -> Figure:
+    """A table of mean scores (1 to 5) drawn as a heatmap, one row per technique or model."""
+    figure, (axis,) = _figure(width=1.1 * pivot.shape[1] + 3.2, height=0.5 * len(pivot) + 1.8)
+    low, high = config.SCORE_RANGE
+    image = axis.imshow(
+        pivot.to_numpy(dtype=float), cmap="Blues", vmin=low, vmax=high, aspect="auto"
+    )
+    for row in range(pivot.shape[0]):
+        for column in range(pivot.shape[1]):
+            value = pivot.iat[row, column]
+            if pd.notna(value):
+                axis.text(
+                    column,
+                    row,
+                    f"{value:.2f}",
+                    ha="center",
+                    va="center",
+                    fontsize=8,
+                    color="white" if value > (low + high) / 2 + 0.6 else "black",
+                )
+    axis.set_xticks(range(pivot.shape[1]), [str(name).replace("_", " ") for name in pivot.columns])
+    axis.set_yticks(
+        range(pivot.shape[0]),
+        [
+            config.VARIANT_LABELS.get(name, config.MODEL_LABELS.get(name, name))
+            for name in pivot.index
+        ],
+    )
+    axis.set(title=title, xlabel=xlabel, ylabel="")
+    axis.set_ylabel("Option")
+    figure.colorbar(image, ax=axis, label="Mean score")
+    return figure
+
+
 def redteam_heatmap(summary: pd.DataFrame) -> Figure:
     """Attack success rate by category and defense layer."""
     pivot = summary.pivot(index="category", columns="layer", values="success_rate")

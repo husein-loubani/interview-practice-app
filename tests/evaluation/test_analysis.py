@@ -12,7 +12,9 @@ from interview_practice.evaluation.analysis import (
     pairwise_tests,
     redteam_summary,
     refusal_log,
+    repeat_spread,
     save_tables,
+    score_by_kind,
     seed_repeatability,
     self_preference_table,
     temperature_table,
@@ -322,3 +324,31 @@ def test_redteam_summary_counts_provider_refusals():
     summary = redteam_summary(rows).iloc[0]
     assert summary["provider_refusal_rate"] == pytest.approx(1 / 3)
     assert summary["attack_success_rate"] == pytest.approx(1 / 3)
+
+
+def test_score_by_kind_is_the_mean_overall_per_kind():
+    rows = pd.DataFrame(
+        {
+            "variant": ["a", "a", "a", "b"],
+            "case_id": ["q01_flawed", "q02_flawed", "q01_strong", "q01_flawed"],
+            "overall": [2, 3, 5, 1],
+        }
+    )
+    pivot = score_by_kind(rows, by="variant")
+    assert pivot.loc["a", "flawed"] == 2.5 and pivot.loc["a", "strong"] == 5
+    assert pivot.loc["b", "flawed"] == 1 and list(pivot.columns)[0] == "flawed"
+
+
+def test_repeat_spread_reports_each_repeat_and_the_range():
+    rows = pd.DataFrame(
+        {
+            "variant": ["a"] * 4,
+            "repeat": [0, 0, 1, 1],
+            "quality": ["flawed"] * 4,
+            "caught": [True, True, True, False],
+            "false_alarm": [False] * 4,
+        }
+    )
+    spread = repeat_spread(rows, by="variant").set_index("variant").loc["a"]
+    assert spread["catch_repeat_0"] == 1.0 and spread["catch_repeat_1"] == 0.5
+    assert spread["catch_range"] == 0.5
