@@ -151,6 +151,14 @@ QUESTION_COUNT_RANGE = (3, 10)
 MAX_TOOL_ROUNDS = 3
 SCORE_RANGE = (1, 5)
 
+PORTRAIT_DESCRIPTIONS = {
+    "friendly": "warm, smiling and approachable",
+    "neutral": "calm, attentive and professional",
+    "strict": "serious, focused and exacting",
+}
+IMAGE_SIGNATURES = (b"\x89PNG", b"\xff\xd8\xff", b"RIFF")
+IMAGE_MODALITIES = ["image", "text"]
+
 # Security
 MAX_ANSWER_CHARS = 4000
 MAX_JOB_AD_CHARS = 12_000
