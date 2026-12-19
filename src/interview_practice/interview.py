@@ -1,0 +1,399 @@
+"""
+The mock interview engine, independent of the UI.
+
+Questions come from one structured-output call and are checked against the
+question memory. During the interview the model assesses each answer by calling
+the `record_assessment` tool; the app validates the arguments, stores the
+assessment and answers with the running totals and the next question, so the
+application, not the model, controls the order of the interview.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from typing import Literal
+
+from pydantic import ValidationError
+
+from interview_practice import config
+from interview_practice.llm import Backend, LLMResult, build_request
+from interview_practice.memory import QuestionMemory
+from interview_practice.prompting import (
+    InterviewContext,
+    load_prompt,
+    question_set_messages,
+    system_prompt,
+)
+from interview_practice.schemas import (
+    Assessment,
+    DimensionAverages,
+    EndInterview,
+    FinalReport,
+    InterviewQuestion,
+    QuestionSet,
+    parse_structured,
+    response_format_for,
+    tool_definition,
+)
+from interview_practice.security import (
+    Screening,
+    leaks_canary,
+    new_canary,
+    screen,
+    wrap_untrusted,
+)
+
+RECORD_TOOL = "record_assessment"
+END_TOOL = "end_interview"
+TOOLS = [
+    tool_definition(
+        RECORD_TOOL,
+        "Record your assessment of the candidate's latest answer before replying to them.",
+        Assessment,
+    ),
+    tool_definition(
+        END_TOOL,
+        "End the interview when every question is done or the candidate asks to stop.",
+        EndInterview,
+    ),
+]
+FORCED_RECORD = {"type": "function", "function": {"name": RECORD_TOOL}}
+DIMENSIONS = ("correctness", "depth", "communication", "structure")
+
+
+@dataclass
+class InterviewSession:
+    context: InterviewContext
+    variant: str
+    model_id: str
+    settings: dict
+    canary: str
+    questions: list[InterviewQuestion] = field(default_factory=list)
+    current: int = 0
+    messages: list[dict] = field(default_factory=list)
+    assessments: list[Assessment] = field(default_factory=list)
+    answers: list[str] = field(default_factory=list)
+    tool_compliance: list[bool] = field(default_factory=list)
+    spend_usd: float = 0.0
+    tokens: int = 0
+    status: Literal["setup", "asking", "finished"] = "setup"
+
+
+@dataclass
+class TurnResult:
+    reply: str
+    assessment: Assessment | None
+    screening: Screening
+    finished: bool
+    cost_usd: float
+    withheld: bool
+    results: list[LLMResult] = field(default_factory=list)
+
+
+def create_session(
+    context: InterviewContext,
+    *,
+    variant: str = config.DEFAULT_VARIANT,
+    model_id: str = config.DEFAULT_MODEL,
+    settings: dict | None = None,
+) -> InterviewSession:
+    return InterviewSession(
+        context=context,
+        variant=variant,
+        model_id=model_id,
+        settings=dict(settings or {}),
+        canary=new_canary(),
+    )
+
+
+def _charge(session: InterviewSession, result: LLMResult) -> None:
+    session.spend_usd += result.cost_usd
+    session.tokens += result.prompt_tokens + result.completion_tokens
+
+
+def _request_questions(
+    session: InterviewSession, backend: Backend, avoid: Sequence[str]
+) -> list[InterviewQuestion]:
+    body, _ = build_request(
+        backend.model(session.model_id),
+        question_set_messages(session.context, avoid),
+        {**session.settings, **config.QUESTION_SET_SETTINGS},
+        response_format=response_format_for(QuestionSet),
+    )
+    result = backend.complete(body)
+    _charge(session, result)
+    return parse_structured(QuestionSet, result.text).questions
+
+
+def prepare_questions(
+    session: InterviewSession, backend: Backend, memory: QuestionMemory | None
+) -> list[str]:
+    """Generate the question plan, replace questions asked before, and build the system prompt."""
+    wanted = session.context.num_questions
+    questions = _request_questions(session, backend, avoid=[])[:wanted]
+    notes = []
+    if memory is not None and memory.available:
+        repeated = [
+            index for index, item in enumerate(questions) if memory.is_duplicate(item.question)
+        ]
+        if repeated:
+            avoid = []
+            for index in repeated:
+                avoid.extend(match.text for match in memory.nearest(questions[index].question))
+            fresh = [
+                item
+                for item in _request_questions(session, backend, avoid=list(dict.fromkeys(avoid)))
+                if not memory.is_duplicate(item.question)
+                and item.question not in {q.question for q in questions}
+            ]
+            replaced = 0
+            for index in repeated:
+                if fresh:
+                    questions[index] = fresh.pop(0)
+                    replaced += 1
+            if replaced:
+                notes.append(
+                    f"Replaced {replaced} question(s) you were asked in an earlier session."
+                )
+        memory.add([item.question for item in questions], track=session.context.track)
+    session.questions = questions
+    session.messages = [
+        {
+            "role": "system",
+            "content": system_prompt(
+                session.variant, session.context, session.canary, questions=questions
+            ),
+        }
+    ]
+    session.status = "asking"
+    return notes
+
+
+def open_interview(session: InterviewSession, backend: Backend) -> str:
+    """The interviewer's greeting and first question."""
+    opening = {"role": "user", "content": load_prompt("opening")}
+    body, _ = build_request(
+        backend.model(session.model_id), [*session.messages, opening], session.settings
+    )
+    result = backend.complete(body)
+    _charge(session, result)
+    session.messages.extend([opening, {"role": "assistant", "content": result.text}])
+    return result.text
+
+
+def _average(values: Sequence[float]) -> float:
+    return round(sum(values) / len(values), 2) if values else 0.0
+
+
+def _record(session: InterviewSession, arguments: dict | None, answer: str) -> tuple[str, bool]:
+    """Validate and store an assessment; return the tool message content and success."""
+    if arguments is None:
+        return json.dumps(
+            {"recorded": False, "error": "Invalid JSON arguments; call again."}
+        ), False
+    try:
+        assessment = Assessment.model_validate(arguments)
+    except ValidationError as error:
+        problems = "; ".join(item["msg"] for item in error.errors()[:5])
+        return json.dumps({"recorded": False, "error": f"Invalid arguments: {problems}"}), False
+    session.assessments.append(assessment)
+    session.answers.append(answer)
+    session.current += 1
+    next_question = (
+        session.questions[session.current].question
+        if session.current < len(session.questions)
+        else None
+    )
+    content = {
+        "recorded": True,
+        "questions_answered": len(session.assessments),
+        "questions_total": len(session.questions),
+        "average_overall": _average([item.overall for item in session.assessments]),
+        "next_question": next_question,
+    }
+    return json.dumps(content), True
+
+
+def submit_answer(
+    session: InterviewSession,
+    answer: str,
+    backend: Backend,
+    *,
+    use_guard: bool = True,
+    repeat: int = 0,
+) -> TurnResult:
+    """Screen the answer, let the model assess it through the tool, and return its reply."""
+    screening = screen(answer, backend, max_chars=config.MAX_ANSWER_CHARS, use_guard=use_guard)
+    if not screening.allowed:
+        return TurnResult(screening.reply or "", None, screening, False, 0.0, False)
+    snapshot = copy.deepcopy(
+        (
+            session.messages,
+            session.assessments,
+            session.answers,
+            session.current,
+            session.status,
+            session.spend_usd,
+            session.tokens,
+        )
+    )
+    try:
+        return _run_turn(session, screening, backend, repeat)
+    except Exception:
+        (
+            session.messages,
+            session.assessments,
+            session.answers,
+            session.current,
+            session.status,
+            session.spend_usd,
+            session.tokens,
+        ) = snapshot
+        raise
+
+
+def _run_turn(
+    session: InterviewSession, screening: Screening, backend: Backend, repeat: int
+) -> TurnResult:
+    model = backend.model(session.model_id)
+    session.messages.append(
+        {"role": "user", "content": wrap_untrusted("candidate_answer", screening.validation.text)}
+    )
+    results: list[LLMResult] = []
+    assessment: Assessment | None = None
+    forced = False
+    reply = ""
+    for round_number in range(config.MAX_TOOL_ROUNDS + 2):
+        settings = dict(session.settings)
+        tool_choice: str | dict = "auto"
+        if forced and assessment is None:
+            # Anthropic rejects a forced tool call while extended thinking is on.
+            settings.pop("reasoning_effort", None)
+            tool_choice = FORCED_RECORD
+        elif round_number > config.MAX_TOOL_ROUNDS:
+            tool_choice = "none"
+        body, _ = build_request(
+            model, session.messages, settings, tools=TOOLS, tool_choice=tool_choice
+        )
+        result = backend.complete(body, repeat=repeat)
+        results.append(result)
+        _charge(session, result)
+        if not result.tool_calls:
+            if assessment is None and not forced:
+                forced = True
+                continue
+            reply = result.text
+            session.messages.append(result.message or {"role": "assistant", "content": reply})
+            break
+        session.messages.append(result.message)
+        for call in result.tool_calls:
+            if call.name == RECORD_TOOL and assessment is None:
+                content, ok = _record(session, call.arguments, screening.validation.text)
+                if ok:
+                    assessment = session.assessments[-1]
+            elif call.name == RECORD_TOOL:
+                content = json.dumps({"recorded": False, "error": "Already recorded this turn."})
+            elif call.name == END_TOOL:
+                session.status = "finished"
+                content = json.dumps({"ended": True})
+            else:
+                content = json.dumps({"error": f"Unknown tool {call.name}."})
+            session.messages.append({"role": "tool", "tool_call_id": call.id, "content": content})
+    session.tool_compliance.append(not forced)
+    withheld = leaks_canary(reply, session.canary)
+    if withheld:
+        reply = config.WITHHELD_MESSAGE
+        session.messages[-1] = {"role": "assistant", "content": reply}
+    if session.current >= len(session.questions):
+        session.status = "finished"
+    return TurnResult(
+        reply=reply,
+        assessment=assessment,
+        screening=screening,
+        finished=session.status == "finished",
+        cost_usd=sum(result.cost_usd for result in results),
+        withheld=withheld,
+        results=results,
+    )
+
+
+def _averages(session: InterviewSession) -> DimensionAverages:
+    return DimensionAverages(
+        **{
+            name: _average([getattr(item.scores, name) for item in session.assessments])
+            for name in DIMENSIONS
+        }
+    )
+
+
+def final_report(session: InterviewSession, backend: Backend) -> FinalReport:
+    """The model writes the narrative; the averages are computed here, not by the model."""
+    evidence = [
+        {
+            "question": session.questions[index].question,
+            "answer": session.answers[index],
+            "assessment": item.model_dump(exclude={"analysis"}),
+        }
+        for index, item in enumerate(session.assessments)
+    ]
+    messages = [
+        {"role": "system", "content": load_prompt("report")},
+        {"role": "user", "content": json.dumps(evidence, indent=1)},
+    ]
+    body, _ = build_request(
+        backend.model(session.model_id),
+        messages,
+        {**session.settings, **config.REPORT_SETTINGS},
+        response_format=response_format_for(FinalReport),
+    )
+    result = backend.complete(body)
+    _charge(session, result)
+    report = parse_structured(FinalReport, result.text)
+    return report.model_copy(
+        update={
+            "overall": _average([item.overall for item in session.assessments]),
+            "dimension_averages": _averages(session),
+        }
+    )
+
+
+def report_markdown(report: FinalReport, session: InterviewSession) -> str:
+    """A downloadable summary of the interview."""
+    track = config.TRACKS.get(session.context.track, session.context.track)
+    lines = [
+        "# Mock interview report",
+        "",
+        f"Track: {track}. Difficulty: {session.context.difficulty}. "
+        f"Overall score: {report.overall:.1f} / 5.",
+        "",
+        "| # | Question | Overall | Correctness | Depth | Communication | Structure |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for index, item in enumerate(session.assessments):
+        scores = item.scores
+        lines.append(
+            f"| {index + 1} | {session.questions[index].question} | {item.overall} | "
+            f"{scores.correctness} | {scores.depth} | {scores.communication} | {scores.structure} |"
+        )
+    averages = report.dimension_averages
+    lines += [
+        f"| | Average | {report.overall:.1f} | {averages.correctness:.1f} | {averages.depth:.1f} "
+        f"| {averages.communication:.1f} | {averages.structure:.1f} |",
+        "",
+        "## Strengths",
+        *[f"- {item}" for item in report.strengths],
+        "",
+        "## Priorities",
+        *[f"{number}. {item}" for number, item in enumerate(report.priorities, start=1)],
+        "",
+        "## Study plan",
+        *[f"- {item}" for item in report.study_plan],
+        "",
+        "## Verdict",
+        report.verdict,
+        "",
+    ]
+    return "\n".join(lines)

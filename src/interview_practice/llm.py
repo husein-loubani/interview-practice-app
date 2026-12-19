@@ -80,7 +80,7 @@ def build_request(
     modalities: list[str] | None = None,
 ) -> tuple[dict, list[str]]:
     """The request body and the names of the settings dropped as unsupported."""
-    body: dict[str, Any] = {"model": model.id, "messages": messages}
+    body: dict[str, Any] = {"model": model.id, "messages": [dict(item) for item in messages]}
     dropped = []
     for name, value in (settings or {}).items():
         if value is None:

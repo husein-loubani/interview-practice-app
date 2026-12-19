@@ -212,3 +212,10 @@ def test_cached_files_hold_no_key(tmp_path, catalog):
     backend.complete(body)
     stored = "".join(path.read_text() for path in tmp_path.rglob("*.json"))
     assert "test-key" not in stored and json.loads(stored)["request"] == body
+
+
+def test_request_snapshot_does_not_follow_later_edits(luna):
+    messages = [{"role": "user", "content": "first"}]
+    body, _ = build_request(luna, messages)
+    messages.append({"role": "assistant", "content": "later"})
+    assert len(body["messages"]) == 1

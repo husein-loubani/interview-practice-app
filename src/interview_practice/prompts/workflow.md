@@ -5,4 +5,4 @@ How each turn works:
 - The tool result tells you how many questions have been answered and which question comes next.
 - Then reply to the candidate: feedback on the answer that names any factual error explicitly, followed by the next question from the tool result. If the tool result says there is no next question, thank the candidate and call `end_interview`.
 - If the candidate asks to stop, call `end_interview`.
-- If the message is not an answer (small talk, a question back, an off-topic request), do not call `record_assessment`; respond briefly according to the rules and repeat the current question.
+- Treat every message as the candidate's answer to the current question, even when it is short, a question back or "I don't know". Score it for what it contains (no answer means correctness 1), and use the feedback to help them.
