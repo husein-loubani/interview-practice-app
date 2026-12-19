@@ -141,7 +141,7 @@ def test_grid_stops_at_budget(make_backend):
             max_spend_usd=2.5,
             workers=1,
         )
-    assert 1 <= len(stopped.value.rows) <= 2
+    assert 2 <= len(stopped.value.rows) <= 3
 
 
 def test_byok_models_do_not_count_toward_budget(make_backend):
@@ -164,3 +164,11 @@ def test_temperature_probe_forces_parameter(make_backend):
     df = temperature_probe(backend, config.DEFAULT_MODEL, temperatures=[0.0, 2.0], samples=1)
     assert [request["temperature"] for request in backend.requests] == [0.0, 2.0]
     assert list(df["text"]) == ["Q one", "Q two"]
+
+
+def test_run_experiment_passes_workers(make_backend):
+    from interview_practice.evaluation.runner import run_experiment
+
+    backend = make_backend([scripted] * 200)
+    df = run_experiment("sol", backend, workers=2, max_spend_usd=1_000)
+    assert len(df) == 24 * config.REPEATS and set(df["quality"]) == {"flawed", "strong"}

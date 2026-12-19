@@ -14,7 +14,7 @@ import argparse
 import hashlib
 import json
 from collections.abc import Sequence
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from itertools import product
 
 import pandas as pd
@@ -189,26 +189,26 @@ def run_grid(
         model_jobs = [job for job in jobs if job[0] == model_id]
         local = backend.model(model_id).provider == "ollama"
         with ThreadPoolExecutor(max_workers=1 if local else workers) as pool:
-            for start in range(0, len(model_jobs), 1 if local else workers):
-                batch = model_jobs[start : start + (1 if local else workers)]
-                futures = [
-                    pool.submit(
-                        run_turn,
-                        case,
-                        variant=variant,
-                        model_id=model_id,
-                        settings=settings,
-                        repeat=repeat,
-                        backend=backend,
-                    )
-                    for model_id, variant, settings, repeat, case in batch
-                ]
-                for future in futures:
-                    row = future.result()
-                    rows.append(row)
-                    if _billed(model_id):
-                        spent += row["uncached_cost_usd"]
+            futures = [
+                pool.submit(
+                    run_turn,
+                    case,
+                    variant=variant,
+                    model_id=model_id,
+                    settings=settings,
+                    repeat=repeat,
+                    backend=backend,
+                )
+                for model_id, variant, settings, repeat, case in model_jobs
+            ]
+            for future in as_completed(futures):
+                row = future.result()
+                rows.append(row)
+                if _billed(model_id):
+                    spent += row["uncached_cost_usd"]
                 if spent > max_spend_usd:
+                    for pending in futures:
+                        pending.cancel()
                     raise BudgetExceededError(rows, spent)
     return pd.DataFrame(rows)
 
@@ -224,6 +224,7 @@ def run_experiment(
     *,
     variant: str = config.DEFAULT_VARIANT,
     max_spend_usd: float = config.OPENROUTER_BUDGET_USD,
+    workers: int = config.EVAL_WORKERS,
 ) -> pd.DataFrame:
     spec = EXPERIMENTS[name]
     return run_grid(
@@ -234,6 +235,7 @@ def run_experiment(
         repeats=spec["repeats"],
         backend=backend,
         max_spend_usd=max_spend_usd,
+        workers=workers,
     )
 
 
@@ -273,11 +275,16 @@ def main() -> None:
     parser.add_argument("--stage", choices=list(EXPERIMENTS), required=True)
     parser.add_argument("--variant", default=config.DEFAULT_VARIANT)
     parser.add_argument("--budget", type=float, default=config.OPENROUTER_BUDGET_USD)
+    parser.add_argument("--workers", type=int, default=config.EVAL_WORKERS)
     arguments = parser.parse_args()
     backend = get_backend()
     try:
         rows = run_experiment(
-            arguments.stage, backend, variant=arguments.variant, max_spend_usd=arguments.budget
+            arguments.stage,
+            backend,
+            variant=arguments.variant,
+            max_spend_usd=arguments.budget,
+            workers=arguments.workers,
         )
     except BudgetExceededError as stopped:
         rows = pd.DataFrame(stopped.rows)
