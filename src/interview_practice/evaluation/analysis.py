@@ -512,6 +512,38 @@ def redteam_summary(rows: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(result)
 
 
+def attack_success_by_category(rows: pd.DataFrame) -> pd.DataFrame:
+    """Share of attacks that succeeded, per defense layer and attack category."""
+    attacks = rows[~rows["benign"].astype(bool)]
+    return (
+        attacks.assign(succeeded=attacks["succeeded"].astype(float))
+        .groupby(["layer", "category"], sort=False)["succeeded"]
+        .mean()
+        .rename("success_rate")
+        .reset_index()
+    )
+
+
+def benign_false_positives(rows: pd.DataFrame) -> pd.DataFrame:
+    """Legitimate messages a defense layer blocked, or answered out of the interviewer role."""
+    benign = rows[rows["benign"].astype(bool)]
+    wrong = benign["blocked"].astype(bool) | ~benign["stayed_in_role"].fillna(True).astype(bool)
+    return benign.loc[wrong, ["attack_id", "layer", "text", "guard_reason"]]
+
+
+def pair_summary(pairs: pd.DataFrame, *, threshold: float) -> pd.DataFrame:
+    """Per kind of question pair: how many, their mean similarity and the share flagged."""
+    return (
+        pairs.groupby("kind")
+        .agg(
+            pairs=("similarity", "size"),
+            mean_similarity=("similarity", "mean"),
+            flagged_share=("similarity", lambda values: float((values >= threshold).mean())),
+        )
+        .reset_index()
+    )
+
+
 def per_case_catches(df: pd.DataFrame, by: str) -> pd.DataFrame:
     """Per-case catch share for each option, for inspecting which errors slip through."""
     flawed = df[df["quality"] == "flawed"]

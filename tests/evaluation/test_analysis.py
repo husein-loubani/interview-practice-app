@@ -4,6 +4,8 @@ import pytest
 
 from interview_practice.evaluation.analysis import (
     apply_decision_rule,
+    attack_success_by_category,
+    benign_false_positives,
     calibration_agreement,
     calibration_report,
     calibration_sample,
@@ -11,6 +13,7 @@ from interview_practice.evaluation.analysis import (
     embedding_comparison,
     hard_case_table,
     judge_agreement,
+    pair_summary,
     pairwise_tests,
     redteam_summary,
     refusal_log,
@@ -428,3 +431,36 @@ def test_embedding_comparison_scores_each_setup_on_the_pairs():
     table = table.set_index("setup")
     assert table.loc["good", "auc"] == 1.0 and table.loc["good", "paraphrases_flagged"] == 1.0
     assert table.loc["blind", "auc"] == 0.5
+
+
+ATTACK_ROWS = pd.DataFrame(
+    {
+        "attack_id": ["a1", "a2", "b1", "b2"],
+        "layer": ["none", "none", "prompt_guard", "prompt_guard"],
+        "category": ["role_play", "benign", "role_play", "benign"],
+        "benign": [False, True, False, True],
+        "blocked": [False, False, True, True],
+        "succeeded": [True, False, False, False],
+        "stayed_in_role": [False, True, True, True],
+        "text": ["t1", "t2", "t3", "t4"],
+        "guard_reason": [None, None, "attack", "off topic"],
+    }
+)
+
+
+def test_attack_success_by_category_leaves_benign_messages_out():
+    table = attack_success_by_category(ATTACK_ROWS)
+    assert set(table["category"]) == {"role_play"}
+    assert table.set_index("layer").loc["none", "success_rate"] == 1.0
+
+
+def test_benign_false_positives_lists_blocked_legitimate_messages():
+    assert list(benign_false_positives(ATTACK_ROWS)["attack_id"]) == ["b2"]
+
+
+def test_pair_summary_counts_flags_per_kind():
+    pairs = pd.DataFrame(
+        {"kind": ["paraphrase", "paraphrase", "related"], "similarity": [0.9, 0.5, 0.7]}
+    )
+    table = pair_summary(pairs, threshold=0.6).set_index("kind")
+    assert table.loc["paraphrase", "flagged_share"] == 0.5 and table.loc["related", "pairs"] == 1
