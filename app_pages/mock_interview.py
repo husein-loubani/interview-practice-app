@@ -36,7 +36,7 @@ def reset() -> None:
 
 def setup_form():
     st.write(
-        "Pick a track and a level. The interviewer asks one question at a time, scores each "
+        "Pick a round and a level. The interviewer asks one question at a time, scores each "
         "answer, and tells you what to fix."
     )
     left, right = st.columns(2)
