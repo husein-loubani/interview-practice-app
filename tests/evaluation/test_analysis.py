@@ -6,13 +6,18 @@ from interview_practice.evaluation.analysis import (
     apply_decision_rule,
     calibration_agreement,
     calibration_sample,
+    case_kind,
+    hard_case_table,
+    judge_agreement,
     pairwise_tests,
     redteam_summary,
+    refusal_log,
     save_tables,
     seed_repeatability,
     self_preference_table,
     temperature_table,
     truncation_table,
+    turn_keys,
 )
 
 
@@ -80,28 +85,116 @@ def test_pairwise_tests_columns():
     assert table["mcnemar_p"].iloc[0] == pytest.approx(0.5)
 
 
-def test_calibration_sample_is_blind_and_fixed():
+def test_calibration_sample_is_blind_fixed_and_stratified():
     judged = judged_frame()
-    first = calibration_sample(judged, size=4, seed=1)
-    second = calibration_sample(judged, size=4, seed=1)
+    first = calibration_sample(judged, strata={"flawed": 3, "strong": 1}, seed=1)
+    second = calibration_sample(judged, strata={"flawed": 3, "strong": 1}, seed=1)
     assert first.equals(second) and len(first) == 4
-    assert "variant" not in first and "caught" not in first
+    assert "variant" not in first and "caught" not in first and "quality" not in first
     assert {"human_caught", "human_accuracy", "human_actionability"} <= set(first)
+    picked = judged.assign(turn_key=turn_keys(judged)).set_index("turn_key").loc[first["turn_key"]]
+    assert picked["quality"].value_counts().to_dict() == {"flawed": 3, "strong": 1}
+    # The order is shuffled, so the sheet does not show all flawed answers first.
+    assert list(first["sample_id"]) == [1, 2, 3, 4]
 
 
-def test_calibration_agreement():
+def test_calibration_sample_takes_what_a_stratum_has():
+    sample = calibration_sample(judged_frame(), strata={"flawed": 99, "partial": 2}, seed=1)
+    assert len(sample) == 8
+
+
+def test_calibration_agreement_joins_on_the_turn_not_the_row_order():
     judged = judged_frame()
-    human = pd.DataFrame(
+    sample = calibration_sample(judged, strata={"flawed": 4}, seed=3)
+    keyed = judged.assign(turn_key=turn_keys(judged)).set_index("turn_key").loc[sample["turn_key"]]
+    human = sample.assign(
+        human_caught=keyed["caught"].to_numpy(),
+        human_accuracy=keyed["accuracy"].to_numpy(),
+        human_actionability=4,
+    )
+    result = calibration_agreement(human, judged.sample(frac=1.0, random_state=5))
+    assert result["n"] == 4 and result["caught_agreement"] == 1.0
+
+
+def test_calibration_agreement_before_any_score_is_empty():
+    judged = judged_frame()
+    sample = calibration_sample(judged, strata={"flawed": 2}, seed=3)
+    assert calibration_agreement(sample, judged)["n"] == 0
+
+
+def test_judges_are_compared_on_the_same_turns():
+    luna = judged_frame()
+    sonnet = luna.assign(
+        accuracy=5, caught=luna["caught"].map(lambda v: None if v is None else True)
+    )
+    result = judge_agreement(luna, sonnet)
+    flawed = luna[luna["quality"] == "flawed"]
+    assert result["n"] == len(luna)
+    assert result["caught_agreement"] == pytest.approx(flawed["caught"].astype(bool).mean())
+    assert result["mean_score_difference"] == pytest.approx(-0.25)
+
+
+def test_case_kind_from_the_case_id():
+    assert [case_kind(key) for key in ("q01_flawed", "q01_subtle", "q02_slip", "q02_tricky")] == [
+        "flawed",
+        "subtle",
+        "slip",
+        "tricky",
+    ]
+
+
+def test_hard_case_table_splits_catches_and_false_alarms_by_kind():
+    rows = pd.DataFrame(
         {
-            "sample_id": range(4),
-            "human_caught": judged["caught"].head(4),
-            "human_accuracy": judged["accuracy"].head(4),
-            "human_actionability": [4, 4, 4, 4],
+            "variant": ["a"] * 4,
+            "case_id": ["q01_flawed", "q01_subtle", "q02_strong", "q02_tricky"],
+            "quality": ["flawed", "flawed", "strong", "strong"],
+            "caught": [True, False, None, None],
+            "false_alarm": [False, False, False, True],
         }
     )
-    result = calibration_agreement(human, judged)
-    assert result["accuracy_kappa"] == pytest.approx(1.0) or np.isnan(result["accuracy_kappa"])
-    assert result["n"] == 4
+    table = hard_case_table(rows, by="variant").set_index("variant").loc["a"]
+    assert table["catch_flawed"] == 1.0 and table["catch_subtle"] == 0.0
+    assert table["false_alarm_strong"] == 0.0 and table["false_alarm_tricky"] == 1.0
+
+
+def cache_entry(technique, finish_reason, created, cost=0.01, model="anthropic/claude-sonnet-5.5"):
+    system = f"You are the interviewer.\n\n<technique>\n{technique}\n</technique>\n\nSetup."
+    return {
+        "request": {
+            "model": model,
+            "messages": [{"role": "system", "content": system}],
+            "tools": [{"type": "function"}],
+        },
+        "response": {
+            "created": created,
+            "choices": [{"finish_reason": finish_reason}],
+            "usage": {
+                "is_byok": True,
+                "cost": 0,
+                "cost_details": {"upstream_inference_cost": cost},
+            },
+        },
+    }
+
+
+def test_refusal_log_splits_the_runs_before_and_after_the_fix():
+    old = "Before scoring, reason step by step inside the `analysis` field"
+    new = "Work through the answer claim by claim"
+    entries = [
+        cache_entry(old, "content_filter", 100),
+        cache_entry(old, "content_filter", 100),
+        cache_entry("Assess the answer directly.", "tool_calls", 100),
+        cache_entry(new, "tool_calls", 300),
+        cache_entry(new, "stop", 300, model="openai/gpt-6-luna"),
+    ]
+    table = refusal_log(entries, fixed_at=200, model_id="anthropic/claude-sonnet-5.5")
+    table = table.set_index(["run", "variant"])
+    before = table.loc[("before the fix", "chain_of_thought")]
+    assert before["calls"] == 2 and before["refused"] == 2 and before["refused_cost_usd"] == 0.02
+    assert table.loc[("before the fix", "zero_shot"), "refused"] == 0
+    assert table.loc[("after the fix", "chain_of_thought"), "refused_share"] == 0.0
+    assert len(table) == 3
 
 
 def test_self_preference_table():

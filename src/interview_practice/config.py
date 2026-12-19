@@ -331,6 +331,9 @@ PROBE_PROMPT = (
     "generation. Reply with the question only."
 )
 CALIBRATION_SAMPLE_SIZE = 20
+# How the 20 outputs Hussein scores are split by answer quality. Flawed answers carry the
+# primary metric, so they get half of the sample.
+CALIBRATION_STRATA = {"flawed": 10, "strong": 6, "partial": 3, "non_answer": 1}
 # One pass per attack and layer: the red team is limited by luna's 18 requests a minute.
 REDTEAM_REPEATS = 1
 RANDOM_SEED = 42

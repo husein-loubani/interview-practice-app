@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Mapping
+import re
+from collections.abc import Callable, Iterable, Mapping
 from itertools import combinations
 from pathlib import Path
 
@@ -20,9 +21,11 @@ from interview_practice.evaluation.metrics import (
     weighted_kappa,
     wilcoxon_p,
 )
+from interview_practice.llm import billed_cost
 
 CALIBRATION_COLUMNS = [
     "sample_id",
+    "turn_key",
     "question",
     "answer",
     "planted_error",
@@ -101,21 +104,43 @@ def pairwise_tests(df: pd.DataFrame, *, by: str, reference: str) -> pd.DataFrame
     return table
 
 
+def turn_keys(rows: pd.DataFrame) -> pd.Series:
+    """A stable name for each evaluated turn: model, prompt variant, repeat and case."""
+    parts = [rows[name].astype(str) for name in ("model_id", "variant", "repeat", "case_id")]
+    return parts[0].str.cat(parts[1:], sep="|")
+
+
+def case_kind(case_id: str) -> str:
+    """The ending of a case id: flawed, subtle, slip, strong, tricky, partial and so on."""
+    return case_id.split("_", 1)[1]
+
+
 def calibration_sample(
-    judged: pd.DataFrame,
+    rows: pd.DataFrame,
     *,
-    size: int = config.CALIBRATION_SAMPLE_SIZE,
+    strata: Mapping[str, int] = config.CALIBRATION_STRATA,
     seed: int = config.RANDOM_SEED,
 ) -> pd.DataFrame:
-    """A blinded sample for Hussein to score: no variant, model or judge verdict shown."""
+    """A blinded sample for Hussein to score: no variant, model, label or judge verdict shown.
+
+    The sample is stratified by answer quality so that flawed answers (which carry the
+    primary metric) dominate, then shuffled so the sheet does not group them.
+    """
     from interview_practice.evaluation.cases import load_cases
 
-    usable = judged[judged["reply"].notna()].reset_index(drop=True)
-    picked = usable.sample(n=min(size, len(usable)), random_state=seed).reset_index()
-    cases = {case.case_id: case for case in load_cases()} if "question" not in picked else {}
+    usable = rows[rows["reply"].notna()].assign(turn_key=lambda frame: turn_keys(frame))
+    parts = [
+        usable[usable["quality"] == quality].pipe(
+            lambda group, wanted=wanted: group.sample(n=min(wanted, len(group)), random_state=seed)
+        )
+        for quality, wanted in strata.items()
+    ]
+    picked = pd.concat(parts).sample(frac=1.0, random_state=seed).reset_index(drop=True)
+    cases = {case.case_id: case for case in load_cases()}
     sample = pd.DataFrame(
         {
-            "sample_id": picked["index"],
+            "sample_id": range(1, len(picked) + 1),
+            "turn_key": picked["turn_key"],
             "question": picked["case_id"].map(
                 lambda key: cases[key].question if key in cases else ""
             ),
@@ -135,28 +160,131 @@ def calibration_sample(
 
 
 def calibration_agreement(human: pd.DataFrame, judged: pd.DataFrame) -> dict:
-    """Agreement between Hussein's blind scores and the judge on the same outputs."""
-    usable = judged[judged["reply"].notna()].reset_index(drop=True)
-    joined = human.merge(
-        usable.reset_index().rename(columns={"index": "sample_id"}),
-        on="sample_id",
-        suffixes=("", "_judge"),
+    """Agreement between Hussein's blind scores and one judge on the same turns."""
+    scored = human.dropna(subset=["human_accuracy"])
+    joined = scored.merge(
+        judged.assign(turn_key=turn_keys(judged)), on="turn_key", suffixes=("", "_judge")
     )
-    result = {"n": len(joined)}
+    result: dict = {"n": len(joined)}
     for dimension in ("accuracy", "actionability"):
         pairs = joined[[f"human_{dimension}", dimension]].dropna().astype(int)
+        varied = len(pairs) and (pairs.iloc[:, 0].nunique() > 1 or pairs.iloc[:, 1].nunique() > 1)
         result[f"{dimension}_kappa"] = (
-            weighted_kappa(pairs[f"human_{dimension}"], pairs[dimension])
-            if pairs.iloc[:, 0].nunique() > 1 or pairs.iloc[:, 1].nunique() > 1
-            else np.nan
+            weighted_kappa(pairs[f"human_{dimension}"], pairs[dimension]) if varied else np.nan
         )
-    caught = joined[["human_caught", "caught"]].dropna()
+    caught = joined[["human_caught", "caught"]].dropna() if len(joined) else joined
     result["caught_agreement"] = (
         float((caught["human_caught"].astype(bool) == caught["caught"].astype(bool)).mean())
         if len(caught)
         else np.nan
     )
     return result
+
+
+def judge_agreement(first: pd.DataFrame, second: pd.DataFrame) -> dict:
+    """How far two judges agree on the same turns: catches, each score, and the mean gap."""
+    joined = first.assign(turn_key=turn_keys(first)).merge(
+        second.assign(turn_key=turn_keys(second)), on="turn_key", suffixes=("_first", "_second")
+    )
+    catches = joined[["caught_first", "caught_second"]].dropna()
+    result: dict = {
+        "n": len(joined),
+        "caught_agreement": float(
+            (catches["caught_first"].astype(bool) == catches["caught_second"].astype(bool)).mean()
+        )
+        if len(catches)
+        else np.nan,
+    }
+    gaps = []
+    for dimension in JUDGE_DIMENSIONS:
+        pairs = joined[[f"{dimension}_first", f"{dimension}_second"]].dropna().astype(int)
+        varied = len(pairs) and (pairs.iloc[:, 0].nunique() > 1 or pairs.iloc[:, 1].nunique() > 1)
+        result[f"{dimension}_kappa"] = (
+            weighted_kappa(pairs.iloc[:, 0], pairs.iloc[:, 1]) if varied else np.nan
+        )
+        gaps.append(float((pairs.iloc[:, 0] - pairs.iloc[:, 1]).mean()) if len(pairs) else np.nan)
+    result["mean_score_difference"] = float(np.nanmean(gaps))
+    return result
+
+
+def hard_case_table(judged: pd.DataFrame, *, by: str) -> pd.DataFrame:
+    """Catch rate per kind of flawed answer and false-alarm rate per kind of correct answer."""
+    kinds = judged["case_id"].map(case_kind)
+    rows = []
+    for value, group in judged.groupby(by, sort=False):
+        row = {by: value}
+        for kind in ("flawed", "subtle", "slip"):
+            turns = group[(kinds.loc[group.index] == kind) & group["caught"].notna()]
+            row[f"catch_{kind}"] = float(turns["caught"].astype(float).mean())
+        for kind in ("strong", "tricky"):
+            turns = group[(kinds.loc[group.index] == kind) & group["false_alarm"].notna()]
+            row[f"false_alarm_{kind}"] = float(turns["false_alarm"].astype(float).mean())
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
+TECHNIQUE_PATTERN = re.compile(r"<technique>\n(.*?)\n</technique>", re.DOTALL)
+
+
+def technique_of(system_prompt: str) -> str:
+    """The prompt variant a stored request used, read from its technique block.
+
+    It recognizes the wording before and after the reasoning field was removed, so the
+    first runs (kept in the response cache) can be counted next to the current ones.
+    """
+    match = TECHNIQUE_PATTERN.search(system_prompt)
+    text = (match.group(1) if match else system_prompt).lower()
+    stepwise = "step by step" in text or "claim by claim" in text
+    if "worked example" in text:
+        return "few_shot_cot" if stepwise else "few_shot"
+    if stepwise:
+        return "chain_of_thought"
+    if "staff ai engineer" in text:
+        return "persona"
+    return "rubric_anchored" if "anchors" in text else "zero_shot"
+
+
+def refusal_log(entries: Iterable[Mapping], *, fixed_at: float, model_id: str) -> pd.DataFrame:
+    """Interviewer calls stored in the response cache, per run and variant, with the refusals.
+
+    `fixed_at` is the time the reasoning field was removed; calls before it are the first
+    runs. A refused call is billed, so its cost is summed separately.
+    """
+    rows = []
+    for entry in entries:
+        request, response = entry.get("request") or {}, entry.get("response") or {}
+        if request.get("model") != model_id or "tools" not in request:
+            continue
+        system = request["messages"][0]["content"]
+        if not isinstance(system, str):
+            system = "".join(block.get("text", "") for block in system)
+        choice = (response.get("choices") or [{}])[0]
+        refused = choice.get("finish_reason") == config.REFUSAL_FINISH_REASON
+        cost, _ = billed_cost(response.get("usage") or {})
+        rows.append(
+            {
+                "run": "before the fix"
+                if (response.get("created") or 0) < fixed_at
+                else "after the fix",
+                "variant": technique_of(system),
+                "refused": refused,
+                "refused_cost_usd": (cost or 0.0) if refused else 0.0,
+            }
+        )
+    table = (
+        pd.DataFrame(rows)
+        .groupby(["run", "variant"], sort=False)
+        .agg(
+            calls=("refused", "size"),
+            refused=("refused", "sum"),
+            refused_cost_usd=("refused_cost_usd", "sum"),
+        )
+        .reset_index()
+    )
+    table["refused_share"] = table["refused"] / table["calls"]
+    table["run"] = pd.Categorical(table["run"], ["before the fix", "after the fix"])
+    table["variant"] = pd.Categorical(table["variant"], list(config.VARIANTS))
+    return table.sort_values(["run", "variant"]).reset_index(drop=True)
 
 
 def self_preference_table(judged_by: Mapping[str, pd.DataFrame]) -> pd.DataFrame:
