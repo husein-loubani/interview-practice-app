@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from functools import partial
 from html import escape
 
 import streamlit as st
@@ -43,7 +44,8 @@ def backend() -> Backend:
 
 @st.cache_resource(show_spinner=False)
 def _cached_memory() -> QuestionMemory | None:
-    memory = QuestionMemory(config.CHROMA_DIR, backend().embed)
+    embed = partial(backend().embed, instruction=config.EMBEDDING_INSTRUCTION)
+    memory = QuestionMemory(config.CHROMA_DIR, embed)
     memory.nearest("warm-up")
     return memory if memory.available else None
 

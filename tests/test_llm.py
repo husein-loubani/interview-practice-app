@@ -514,3 +514,13 @@ def test_embedding_cache_keeps_models_apart(catalog, tmp_path):
     backend.embed(["a"])
     backend.embed(["a"], model=config.LOCAL_EMBEDDING_MODEL)
     assert len(log) == 2
+
+
+def test_embedding_instruction_is_prefixed_in_qwens_format(catalog, tmp_path):
+    log = []
+    backend = embedding_backend(catalog, tmp_path, log)
+    backend.embed(["What is RAG?"], instruction="Find questions that ask the same thing")
+    assert log[0][2] == ["Instruct: Find questions that ask the same thing\nQuery: What is RAG?"]
+    # With and without the instruction are different vectors, so they are cached apart.
+    backend.embed(["What is RAG?"])
+    assert log[1][2] == ["What is RAG?"]

@@ -58,6 +58,13 @@ LOCAL_CHAT_MODEL = "gemma4:latest"
 EMBEDDING_MODEL = "qwen/qwen3-embedding-8b"
 # The small local sibling the question-memory section compares against.
 LOCAL_EMBEDDING_MODEL = "qwen3-embedding:0.6b"
+# Qwen3 embedding models take a task instruction in front of the text. With this one the
+# 8B model separates paraphrased questions from related ones with an AUC of 0.92 on the
+# labeled pairs, against 0.83 without it (evaluation notebook, question memory section).
+EMBEDDING_INSTRUCTION = (
+    "Given an interview question, retrieve interview questions that ask for the same thing"
+)
+EMBEDDING_INSTRUCTION_FORMAT = "Instruct: {instruction}\nQuery: {text}"
 IMAGE_MODEL = "google/gemini-3.1-flash-image"
 # The misuse check runs on every message and answers yes or no, so it gets the cheapest
 # model at minimal reasoning. It also comes from another provider than the interviewer,
@@ -262,14 +269,14 @@ REQUIRED_PROMPT_CLAUSES = {
 
 # Question memory
 # Vectors from different embedding models cannot share a collection (other dimensions,
-# other similarity scale), so the name carries the model.
-MEMORY_COLLECTION = "asked_questions_qwen3_8b"
+# other similarity scale, other instruction), so the name carries the model and the mode.
+MEMORY_COLLECTION = "asked_questions_qwen3_8b_instruct"
 MEMORY_NEIGHBORS = 3
 # A false flag costs one regenerated question; a missed repeat wastes a practice
 # question. Up to 20% of different-question pairs may be flagged, and the
 # evaluation notebook (section 9) derives the cut from the labeled pairs.
 MEMORY_MAX_FALSE_FLAG_RATE = 0.2
-DUPLICATE_THRESHOLD = 0.733
+DUPLICATE_THRESHOLD = 0.634
 
 # Evaluation
 SEEDS = (11, 22, 33)

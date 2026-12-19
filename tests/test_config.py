@@ -52,3 +52,7 @@ def test_embedding_model_is_the_briefs_recommended_default():
 def test_every_openrouter_chat_model_has_a_failover():
     assert config.FALLBACK_MODELS[config.DEFAULT_MODEL] == ("openai/gpt-6-luna",)
     assert config.REFUSAL_FALLBACKS[config.DEFAULT_MODEL] in config.OPENROUTER_CHAT_MODELS
+
+
+def test_question_memory_uses_the_instruction_it_was_tuned_with():
+    assert "same thing" in config.EMBEDDING_INSTRUCTION and "instruct" in config.MEMORY_COLLECTION

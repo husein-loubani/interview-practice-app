@@ -89,11 +89,19 @@ EXPERIMENTS = {
         "repeats": 2,
         "case_ids": config.SETTINGS_CASE_IDS,
     },
-    # The main model's rows for this comparison come from "prompts".
-    "models": {
-        "models": [config.CHEAP_MODEL, config.LOCAL_CHAT_MODEL],
+    # Model comparison with the chosen prompt. The main model's rows come from "prompts".
+    # Luna runs every case; Sol (twenty times Luna's price) and local Gemma (about a minute
+    # a turn on a laptop) run the flawed and strong answers, which carry the two error metrics.
+    "luna": {
+        "models": [config.CHEAP_MODEL],
         "settings": [RUN_SETTINGS],
         "repeats": config.REPEATS,
+    },
+    "gemma": {
+        "models": [config.LOCAL_CHAT_MODEL],
+        "settings": [RUN_SETTINGS],
+        "repeats": config.REPEATS,
+        "subset": SUBSET_QUALITIES,
     },
     "sol": {
         "models": ["openai/gpt-6.1-sol"],

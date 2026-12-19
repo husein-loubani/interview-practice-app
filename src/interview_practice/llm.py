@@ -442,8 +442,18 @@ class Backend:
             raise LLMError(f"The embedding model {model} is unavailable.") from error
         return np.array([item.embedding for item in response.data], dtype=float)
 
-    def embed(self, texts: list[str], model: str = config.EMBEDDING_MODEL) -> np.ndarray:
-        """Unit-length embeddings; each text is stored on disk under the model and the text."""
+    def embed(
+        self, texts: list[str], model: str = config.EMBEDDING_MODEL, *, instruction: str = ""
+    ) -> np.ndarray:
+        """Unit-length embeddings; each text is stored on disk under the model and the text.
+
+        `instruction` is the task description Qwen3 embedding models expect before the text.
+        """
+        if instruction:
+            texts = [
+                config.EMBEDDING_INSTRUCTION_FORMAT.format(instruction=instruction, text=text)
+                for text in texts
+            ]
         paths = [self._embedding_path(model, text) for text in texts]
         vectors: list[np.ndarray | None] = [
             np.load(path) if path is not None and path.exists() else None for path in paths
