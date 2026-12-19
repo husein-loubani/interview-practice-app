@@ -33,7 +33,8 @@ OLLAMA_PLACEHOLDER_KEY = "ollama"
 REQUEST_TIMEOUT_S = 120.0
 CATALOG_TIMEOUT_S = 10.0
 OLLAMA_PROBE_TIMEOUT_S = 2.0
-CLIENT_MAX_RETRIES = 2
+# Rate limits (429) and provider hiccups are retried with the SDK's exponential backoff.
+CLIENT_MAX_RETRIES = 6
 
 # Models
 DEFAULT_MODEL = "openai/gpt-6-luna"
@@ -227,7 +228,7 @@ TARGETS = {"catch_rate": 0.90, "false_alarm_rate": 0.10, "spearman": 0.70, "kapp
 BOOTSTRAP_RESAMPLES = 10_000
 CONFIDENCE_LEVEL = 0.95
 ALPHA = 0.05
-EVAL_WORKERS = 6
+EVAL_WORKERS = 4
 OPENROUTER_BUDGET_USD = 4.5
 # Models billed to Hussein's own provider key through OpenRouter BYOK, not to the
 # OpenRouter balance.

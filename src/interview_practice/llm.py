@@ -78,6 +78,7 @@ def build_request(
     tool_choice: str | dict | None = None,
     response_format: dict | None = None,
     modalities: list[str] | None = None,
+    fallbacks: bool = True,
 ) -> tuple[dict, list[str]]:
     """The request body and the names of the settings dropped as unsupported."""
     body: dict[str, Any] = {"model": model.id, "messages": [dict(item) for item in messages]}
@@ -101,9 +102,9 @@ def build_request(
         body["modalities"] = modalities
     if model.provider == "openrouter":
         body["provider"] = dict(config.PROVIDER_PREFERENCES)
-        fallbacks = config.FALLBACK_MODELS.get(model.id)
-        if fallbacks:
-            body["models"] = [model.id, *fallbacks]
+        backups = config.FALLBACK_MODELS.get(model.id) if fallbacks else None
+        if backups:
+            body["models"] = [model.id, *backups]
     return body, dropped
 
 

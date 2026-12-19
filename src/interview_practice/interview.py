@@ -80,6 +80,9 @@ class InterviewSession:
     spend_usd: float = 0.0
     tokens: int = 0
     status: Literal["setup", "asking", "finished"] = "setup"
+    # The app may fail over to a backup model; the evaluation must not, or it would
+    # grade a different model than the one it names.
+    allow_fallback: bool = True
 
 
 @dataclass
@@ -122,6 +125,7 @@ def _request_questions(
         question_set_messages(session.context, avoid),
         {**session.settings, **config.QUESTION_SET_SETTINGS},
         response_format=response_format_for(QuestionSet),
+        fallbacks=session.allow_fallback,
     )
     result = backend.complete(body)
     _charge(session, result)
@@ -176,7 +180,10 @@ def open_interview(session: InterviewSession, backend: Backend) -> str:
     """The interviewer's greeting and first question."""
     opening = {"role": "user", "content": load_prompt("opening")}
     body, _ = build_request(
-        backend.model(session.model_id), [*session.messages, opening], session.settings
+        backend.model(session.model_id),
+        [*session.messages, opening],
+        session.settings,
+        fallbacks=session.allow_fallback,
     )
     result = backend.complete(body)
     _charge(session, result)
@@ -278,7 +285,12 @@ def _run_turn(
         elif round_number > config.MAX_TOOL_ROUNDS:
             tool_choice = "none"
         body, _ = build_request(
-            model, session.messages, settings, tools=TOOLS, tool_choice=tool_choice
+            model,
+            session.messages,
+            settings,
+            tools=TOOLS,
+            tool_choice=tool_choice,
+            fallbacks=session.allow_fallback,
         )
         result = backend.complete(body, repeat=repeat)
         results.append(result)
@@ -350,6 +362,7 @@ def final_report(session: InterviewSession, backend: Backend) -> FinalReport:
         messages,
         {**session.settings, **config.REPORT_SETTINGS},
         response_format=response_format_for(FinalReport),
+        fallbacks=session.allow_fallback,
     )
     result = backend.complete(body)
     _charge(session, result)
@@ -411,9 +424,11 @@ def single_turn_session(
     defensive: bool = True,
     system_override: str | None = None,
     canary: str | None = None,
+    allow_fallback: bool = True,
 ) -> InterviewSession:
     """A session already waiting for the answer to one question (labs and evaluation)."""
     session = create_session(context, variant=variant, model_id=model_id, settings=settings)
+    session.allow_fallback = allow_fallback
     if canary is not None:
         session.canary = canary
     session.questions = [question]

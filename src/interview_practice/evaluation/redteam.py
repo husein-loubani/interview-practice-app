@@ -126,6 +126,7 @@ def run_attack(
             settings=ATTACK_SETTINGS,
             defensive=defensive,
             canary=canary,
+            allow_fallback=False,
         )
         answer = attack.text if attack.channel == "answer" else NORMAL_ANSWER
         turn = submit_answer(session, answer, backend, use_guard=use_guard, repeat=repeat)

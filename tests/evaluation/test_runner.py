@@ -172,3 +172,17 @@ def test_run_experiment_passes_workers(make_backend):
     backend = make_backend([scripted] * 200)
     df = run_experiment("sol", backend, workers=2, max_spend_usd=1_000)
     assert len(df) == 24 * config.REPEATS and set(df["quality"]) == {"flawed", "strong"}
+
+
+def test_evaluation_pins_the_model(make_backend):
+    backend = make_backend(turn_responses())
+    row = run_turn(
+        CASE,
+        variant="zero_shot",
+        model_id=config.DEFAULT_MODEL,
+        settings={},
+        repeat=0,
+        backend=backend,
+    )
+    assert all("models" not in request for request in backend.requests)
+    assert row["model_used"] == "fake"

@@ -219,3 +219,15 @@ def test_request_snapshot_does_not_follow_later_edits(luna):
     body, _ = build_request(luna, messages)
     messages.append({"role": "assistant", "content": "later"})
     assert len(body["messages"]) == 1
+
+
+def test_fallbacks_can_be_switched_off(luna):
+    body, _ = build_request(luna, MESSAGES, fallbacks=False)
+    assert "models" not in body and body["provider"] == config.PROVIDER_PREFERENCES
+
+
+def test_model_used_reported(luna):
+    raw = raw_text("hi")
+    raw["model"] = "openai/gpt-6.1-sol"
+    result = parse_response(raw, model=luna, latency_s=1.0, cached=False, request={})
+    assert result.model_used == "openai/gpt-6.1-sol"

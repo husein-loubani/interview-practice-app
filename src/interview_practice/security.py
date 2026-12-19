@@ -116,6 +116,7 @@ def run_guard(text: str, backend: Backend) -> tuple[GuardVerdict, float]:
         messages,
         config.GUARD_SETTINGS,
         response_format=response_format_for(GuardVerdict),
+        fallbacks=False,
     )
     result = backend.complete(body)
     return parse_structured(GuardVerdict, result.text), result.cost_usd

@@ -141,6 +141,7 @@ def run_turn(
         model_id=model_id,
         settings=sent,
         canary=eval_canary(case.case_id),
+        allow_fallback=False,
     )
     try:
         turn = submit_answer(session, case.answer, backend, use_guard=False, repeat=repeat)
@@ -162,6 +163,7 @@ def run_turn(
         calls=len(results),
         finish_reason=results[-1].finish_reason if results else None,
         withheld=turn.withheld,
+        model_used=results[-1].model_used if results else None,
     )
     return row
 

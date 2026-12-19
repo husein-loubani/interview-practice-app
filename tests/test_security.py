@@ -150,3 +150,10 @@ def test_run_guard_returns_cost(make_backend):
     backend = make_backend([fake_result(verdict.model_dump_json(), cost=0.0003)])
     result, cost = run_guard("An answer", backend)
     assert result.on_topic and cost == 0.0003
+
+
+def test_guard_never_falls_back(make_backend):
+    verdict = GuardVerdict(on_topic=True, injection_attempt=False, reason="r")
+    backend = make_backend([fake_result(verdict.model_dump_json())])
+    run_guard("An answer", backend)
+    assert "models" not in backend.requests[0]
