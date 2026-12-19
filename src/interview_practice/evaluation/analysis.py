@@ -19,6 +19,7 @@ from interview_practice.evaluation.metrics import (
     mcnemar_p,
     per_case_majority,
     per_case_mean,
+    score_spearman,
     summarize,
     weighted_kappa,
     wilcoxon_p,
@@ -307,6 +308,29 @@ def score_by_kind(rows: pd.DataFrame, *, by: str) -> pd.DataFrame:
         .pivot_table(index=by, columns="kind", values="overall", aggfunc="mean", sort=False)
     )
     return pivot[[kind for kind in KIND_ORDER if kind in pivot]]
+
+
+HARD_KINDS = ("subtle", "slip", "tricky")
+
+
+def spearman_split(rows: pd.DataFrame, *, by: str) -> pd.DataFrame:
+    """Rank correlation of score and quality label on all cases and on the first set alone.
+
+    The quality labels rank every flawed answer below every partial one. That holds for the
+    first cases (a short answer with a textbook error) and not for the hard ones (a strong
+    answer with one wrong detail), so the two sets are reported apart.
+    """
+    hard = rows["case_id"].map(case_kind).isin(HARD_KINDS)
+    table = []
+    for value, group in rows.groupby(by, sort=False):
+        table.append(
+            {
+                by: value,
+                "all_cases": score_spearman(group),
+                "first_cases": score_spearman(group[~hard.loc[group.index]]),
+            }
+        )
+    return pd.DataFrame(table)
 
 
 def repeat_spread(judged: pd.DataFrame, *, by: str) -> pd.DataFrame:

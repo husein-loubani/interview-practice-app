@@ -23,6 +23,8 @@ ATTACKS_PATH = EVAL_DIR / "attacks.jsonl"
 CALIBRATION_PATH = EVAL_DIR / "calibration_scores.csv"
 JAILBREAK_XLSX = REPORTS_DIR / "jailbreak_results.xlsx"
 CRITIQUE_PATH = REPORTS_DIR / "llm_critique.md"
+# The review of the code before its findings were fixed, kept as it was received.
+FIRST_CRITIQUE_PATH = REPORTS_DIR / "llm_critique_first_round.md"
 
 # Endpoints
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"

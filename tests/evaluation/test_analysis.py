@@ -24,6 +24,7 @@ from interview_practice.evaluation.analysis import (
     seed_repeatability,
     self_preference_table,
     settings_summary,
+    spearman_split,
     temperature_table,
     truncation_table,
     turn_keys,
@@ -464,3 +465,25 @@ def test_pair_summary_counts_flags_per_kind():
     )
     table = pair_summary(pairs, threshold=0.6).set_index("kind")
     assert table.loc["paraphrase", "flagged_share"] == 0.5 and table.loc["related", "pairs"] == 1
+
+
+def test_spearman_split_separates_the_first_cases_from_the_hard_ones():
+    rows = pd.DataFrame(
+        {
+            "variant": ["a"] * 6,
+            "case_id": [
+                "q1_flawed",
+                "q1_partial",
+                "q1_strong",
+                "q1_subtle",
+                "q2_partial",
+                "q2_tricky",
+            ],
+            "quality": ["flawed", "partial", "strong", "flawed", "partial", "strong"],
+            # The subtle answer (flawed by label) is scored above the thin partial answers.
+            "overall": [1, 2, 5, 4, 2, 5],
+        }
+    )
+    table = spearman_split(rows, by="variant").set_index("variant").loc["a"]
+    assert table["first_cases"] == pytest.approx(1.0)
+    assert table["all_cases"] < table["first_cases"]
