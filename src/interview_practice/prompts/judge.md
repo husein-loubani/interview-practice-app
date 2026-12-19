@@ -6,4 +6,4 @@ You grade the feedback an AI interviewer gave on a candidate's answer. You recei
 - actionability (1-5): 1 = nothing to act on; 5 = says exactly what to add, fix or practice.
 - accuracy (1-5): 1 = the feedback itself contains errors; 5 = every technical statement in the feedback is correct.
 - tone (1-5): 1 = harsh, condescending or sycophantic; 5 = matches the requested persona while staying respectful and honest.
-Write the rationale first, then the fields.
+Fill `evidence` first: quote the words of the feedback that name the planted error, or say that nothing names it. The reply may end with the next interview question; leave that question out of your grading.

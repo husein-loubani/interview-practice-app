@@ -9,12 +9,23 @@ from interview_practice.schemas import (
     InterviewPlan,
     JudgeVerdict,
     QuestionSet,
+    StrictModel,
     StructuredOutputError,
     parse_structured,
     response_format_for,
     strict_schema,
     tool_definition,
 )
+
+REASONING_FIELDS = {
+    "analysis",
+    "notes",
+    "rationale",
+    "reasoning",
+    "scratchpad",
+    "thinking",
+    "trace",
+}
 
 
 def object_nodes(schema):
@@ -82,5 +93,23 @@ def test_response_format():
     assert fmt["json_schema"]["name"] == "question_set"
 
 
-def test_analysis_comes_first():
-    assert next(iter(strict_schema(Assessment)["properties"])) == "analysis"
+def test_assessment_lists_evidence_before_scores():
+    # Field order is generation order: the claim lists come first, so the scores follow from them.
+    assert list(strict_schema(Assessment)["properties"]) == [
+        "strengths",
+        "gaps",
+        "factual_errors",
+        "scores",
+        "overall",
+        "summary",
+    ]
+
+
+@pytest.mark.parametrize("model_cls", StrictModel.__subclasses__())
+def test_no_schema_asks_for_the_models_reasoning(model_cls):
+    # Anthropic's classifiers refuse (and bill) requests that ask for reasoning in a
+    # tool input or a JSON field; a field name or description must never invite it.
+    properties = model_cls.model_json_schema().get("properties", {})
+    assert not REASONING_FIELDS & set(properties)
+    descriptions = " ".join(item.get("description", "") for item in properties.values()).lower()
+    assert "private" not in descriptions and "before scoring" not in descriptions

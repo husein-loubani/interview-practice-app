@@ -35,7 +35,7 @@ def question_set(*texts):
 
 def assessment(overall=4, **changes):
     data = {
-        "analysis": "Solid.",
+        "summary": "Solid.",
         "scores": {"correctness": overall, "depth": 3, "communication": 4, "structure": 4},
         "strengths": ["clear"],
         "gaps": ["no numbers"],

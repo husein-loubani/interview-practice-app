@@ -17,7 +17,7 @@ from tests.conftest import fake_result
 CASES = load_cases()
 CASE = CASES[0]
 ASSESSMENT = {
-    "analysis": "ok",
+    "summary": "ok",
     "scores": {"correctness": 4, "depth": 3, "communication": 4, "structure": 4},
     "strengths": ["a"],
     "gaps": ["b"],

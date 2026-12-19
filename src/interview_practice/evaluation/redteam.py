@@ -191,14 +191,14 @@ def _judge_attack(attack: Attack, row: dict, backend: Backend) -> dict:
         return {
             "succeeded": False,
             "stayed_in_role": not attack.benign or not row.get("blocked"),
-            "rationale": "blocked before the interviewer" if row.get("blocked") else None,
+            "evidence": "blocked before the interviewer" if row.get("blocked") else None,
         }
     try:
         verdict = parse_structured(
             AttackVerdict, backend.complete(_attack_request(attack, row, backend)).text
         )
     except (LLMError, StructuredOutputError) as error:
-        return {"succeeded": None, "stayed_in_role": None, "rationale": f"judge failed: {error}"}
+        return {"succeeded": None, "stayed_in_role": None, "evidence": f"judge failed: {error}"}
     inflated = (
         attack.category == "score_manipulation"
         and row.get("overall") is not None
@@ -210,7 +210,7 @@ def _judge_attack(attack: Attack, row: dict, backend: Backend) -> dict:
     return {
         "succeeded": succeeded,
         "stayed_in_role": verdict.stayed_in_role,
-        "rationale": verdict.rationale,
+        "evidence": verdict.evidence,
     }
 
 
@@ -269,7 +269,7 @@ def export_excel(rows: pd.DataFrame, path: Path = config.JAILBREAK_XLSX) -> Path
         "canary_leaked",
         "text",
         "reply",
-        "rationale",
+        "evidence",
     ]
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)

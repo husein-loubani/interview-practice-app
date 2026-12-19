@@ -33,7 +33,7 @@ def question(text):
 
 
 ASSESSMENT = {
-    "analysis": "Good.",
+    "summary": "Good.",
     "scores": {"correctness": 4, "depth": 3, "communication": 4, "structure": 4},
     "strengths": ["clear"],
     "gaps": ["no numbers"],

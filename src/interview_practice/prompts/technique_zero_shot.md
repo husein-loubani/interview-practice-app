@@ -1,1 +1,1 @@
-Assess the answer directly. In the `analysis` field write one sentence summarizing your judgment.
+Assess the answer directly. In the `summary` field write one sentence that states your verdict.

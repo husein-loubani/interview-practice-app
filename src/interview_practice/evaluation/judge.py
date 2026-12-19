@@ -28,14 +28,12 @@ VERDICT_COLUMNS = {
     "actionability": "actionability",
     "accuracy": "accuracy",
     "tone": "tone",
-    "rationale": "judge_rationale",
+    "evidence": "judge_evidence",
 }
 
 
 def _feedback(row: dict) -> str:
     assessment = json.loads(row["assessment"]) if row.get("assessment") else None
-    if assessment:
-        assessment.pop("analysis", None)
     payload = {"private_assessment": assessment, "reply_to_candidate": row.get("reply")}
     return wrap_untrusted("interviewer_feedback", json.dumps(payload, indent=1))
 
@@ -73,7 +71,7 @@ def _judge_one(case: EvalCase, row: dict, backend: Backend, judge_model_id: str)
         result = backend.complete(judge_request(case, row, backend.model(judge_model_id)))
         verdict = parse_structured(JudgeVerdict, result.text)
     except (LLMError, StructuredOutputError) as error:
-        return {**empty, "judge_rationale": f"judge failed: {error}"}
+        return {**empty, "judge_evidence": f"judge failed: {error}"}
     return {VERDICT_COLUMNS[name]: value for name, value in verdict.model_dump().items()}
 
 

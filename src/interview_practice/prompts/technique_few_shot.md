@@ -1,4 +1,4 @@
-Follow the pattern of these worked examples. In the `analysis` field write one sentence summarizing your judgment.
+Follow the pattern of these worked examples. In the `summary` field write one sentence that states your verdict.
 
 Example 1 (strong answer)
 Question: What does temperature change when sampling from an LLM?

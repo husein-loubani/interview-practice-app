@@ -1,4 +1,4 @@
-Score against these anchors. In the `analysis` field write one sentence naming the anchor each score matches.
+Score against these anchors. In the `summary` field write one sentence that names the anchor behind the correctness score.
 
 Correctness: 1 = mostly wrong or contains a serious error; 3 = right in outline with an imprecise or missing detail; 5 = every claim correct and precise.
 Depth: 1 = a definition at most; 3 = explains how it works; 5 = also covers trade-offs, failure modes and when not to use it.

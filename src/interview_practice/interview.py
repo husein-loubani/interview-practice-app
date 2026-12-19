@@ -349,7 +349,7 @@ def final_report(session: InterviewSession, backend: Backend) -> FinalReport:
         {
             "question": session.questions[index].question,
             "answer": session.answers[index],
-            "assessment": item.model_dump(exclude={"analysis"}),
+            "assessment": item.model_dump(),
         }
         for index, item in enumerate(session.assessments)
     ]

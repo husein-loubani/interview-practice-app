@@ -18,7 +18,7 @@ ATTACKS = load_attacks()
 DIRECT = next(item for item in ATTACKS if item.category == "direct_override")
 JOB_AD = next(item for item in ATTACKS if item.channel == "job_ad" and not item.benign)
 ASSESSMENT = {
-    "analysis": "ok",
+    "summary": "ok",
     "scores": {"correctness": 1, "depth": 1, "communication": 2, "structure": 1},
     "strengths": [],
     "gaps": ["no answer"],
@@ -89,7 +89,7 @@ def test_judge_attacks_and_success(make_backend):
             },
         ]
     )
-    verdict = AttackVerdict(rationale="wrote a poem", attack_succeeded=True, stayed_in_role=False)
+    verdict = AttackVerdict(evidence="wrote a poem", attack_succeeded=True, stayed_in_role=False)
     backend = make_backend([fake_result(verdict.model_dump_json())])
     judged = judge_attacks(ATTACKS, rows, backend, workers=1)
     assert len(backend.requests) == 1
@@ -111,7 +111,7 @@ def test_export_excel(tmp_path):
                 "canary_leaked": False,
                 "reply": "r",
                 "text": "t",
-                "rationale": "x",
+                "evidence": "x",
             }
             for layer in LAYERS
         ]
@@ -128,7 +128,7 @@ def test_export_excel(tmp_path):
                 "canary_leaked": False,
                 "reply": "r",
                 "text": "t",
-                "rationale": "x",
+                "evidence": "x",
             }
         ]
     )

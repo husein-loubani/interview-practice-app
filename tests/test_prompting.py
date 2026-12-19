@@ -31,6 +31,10 @@ QUESTION = InterviewQuestion(
     follow_up="How would you evaluate the chunking?",
 )
 FRAME_FIRST_LINE = load_prompt("frame").splitlines()[0]
+# Wording that asks the model to write out its reasoning, which Anthropic's classifiers refuse.
+REASONING_REQUEST = re.compile(
+    r"step by step|`analysis`|private notes|\breason(ing)?\b|think (aloud|out loud)", re.IGNORECASE
+)
 
 
 def strip_technique(prompt):
@@ -48,6 +52,11 @@ def test_variants_differ_only_in_technique():
     bodies = {strip_technique(system_prompt(v, CTX, "zx-1")) for v in config.VARIANTS}
     techniques = {system_prompt(v, CTX, "zx-1") for v in config.VARIANTS}
     assert len(bodies) == 1 and len(techniques) == len(config.VARIANTS)
+
+
+@pytest.mark.parametrize("variant", config.VARIANTS)
+def test_no_variant_asks_for_reasoning_in_the_output(variant):
+    assert not REASONING_REQUEST.search(system_prompt(variant, CTX, "zx-1", questions=[QUESTION]))
 
 
 def test_job_ad_inside_delimiters():

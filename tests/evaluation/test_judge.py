@@ -18,7 +18,7 @@ ROW = {
     "error": None,
 }
 VERDICT = JudgeVerdict(
-    rationale="named it",
+    evidence="named it",
     planted_error_caught=True,
     false_alarm=False,
     specificity=4,
