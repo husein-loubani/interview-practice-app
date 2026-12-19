@@ -21,6 +21,8 @@ import pandas as pd
 
 from interview_practice import config
 from interview_practice.evaluation.cases import EvalCase, case_question, context_for, load_cases
+from interview_practice.evaluation.judge import judge_rows
+from interview_practice.evaluation.metrics import summarize
 from interview_practice.interview import single_turn_session, submit_answer
 from interview_practice.llm import Backend, LLMError, build_request, get_backend
 from interview_practice.schemas import StructuredOutputError
@@ -278,6 +280,7 @@ def main() -> None:
     parser.add_argument("--variant", default=config.DEFAULT_VARIANT)
     parser.add_argument("--budget", type=float, default=config.OPENROUTER_BUDGET_USD)
     parser.add_argument("--workers", type=int, default=config.EVAL_WORKERS)
+    parser.add_argument("--judge", action="store_true", help="Grade the turns with the judge")
     arguments = parser.parse_args()
     backend = get_backend()
     try:
@@ -295,6 +298,10 @@ def main() -> None:
         f"{arguments.stage}: {len(rows)} turns, {rows['error'].notna().sum()} errors, "
         f"uncached OpenRouter cost ${rows['uncached_cost_usd'].sum():.4f}"
     )
+    if arguments.judge:
+        judged = judge_rows(load_cases(), rows, backend, workers=arguments.workers)
+        by = ["variant", "model_id", "settings"]
+        print(summarize(judged, by=by)[[*by, "catch_rate", "false_alarm_rate", "n_turns"]])
 
 
 if __name__ == "__main__":
