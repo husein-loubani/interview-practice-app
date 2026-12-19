@@ -40,7 +40,7 @@ def setup_form():
     )
     left, right = st.columns(2)
     track = left.selectbox(
-        "Track",
+        "Round to practice",
         list(config.TRACKS),
         index=list(config.TRACKS).index(config.DEFAULT_TRACK),
         format_func=config.TRACKS.get,
@@ -80,7 +80,7 @@ def setup_form():
     )
     session = create_session(context, variant=variant, model_id=model_id, settings=settings)
     try:
-        with st.spinner("Preparing your questions..."):
+        with st.spinner("Writing your questions (about 15 seconds)..."):
             notes = prepare_questions(session, ui.backend(), ui.memory())
             greeting = open_interview(session, ui.backend())
     except (LLMError, StructuredOutputError) as error:
@@ -116,7 +116,7 @@ def scoreboard(session) -> None:
     ui.cost_caption(session.spend_usd, session.tokens)
     model = ui.backend().catalog.get(session.model_id)
     st.caption(f"Model: {model.label if model else session.model_id}")
-    st.button("New interview", key="new_interview", on_click=reset)
+    st.button("Start a new interview", key="new_interview", on_click=reset)
 
 
 def render_message(message: dict, avatar) -> None:
@@ -172,9 +172,13 @@ def interview_view(session) -> None:
 
 
 def report_section(session) -> None:
-    st.success("Interview finished.")
     if not session.assessments:
+        st.info(
+            "The interview ended before any answer was scored, so there is no report. "
+            "Start a new interview to try again."
+        )
         return
+    st.success("That was the last question. Your report is one click away.")
     if st.button("Write my final report", type="primary", key="final_report"):
         try:
             with st.spinner("Writing the report..."):

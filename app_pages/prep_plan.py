@@ -24,7 +24,9 @@ if st.button("Build my plan", type="primary", disabled=not has_key or not job_ad
             chain = build_prep_chain(config.DEFAULT_MODEL, os.environ[config.OPENROUTER_KEY_ENV])
             st.session_state.prep_plan = make_prep_plan(job_ad, cv, chain)
     except Exception as error:  # LangChain wraps provider errors in its own types.
-        st.error(f"The plan could not be built: {str(error)[:300]}")
+        st.error(
+            f"Couldn't build the plan ({str(error)[:200]}). Check your connection and try again."
+        )
 plan = st.session_state.get("prep_plan")
 if plan is not None:
     st.subheader("The role")
