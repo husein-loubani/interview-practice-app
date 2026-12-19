@@ -297,6 +297,10 @@ PILOT_CASE_IDS = tuple(
 SETTINGS_CASE_IDS = tuple(
     f"q{number:02d}_{quality}" for number in range(1, 6) for quality in ("flawed", "strong")
 )
+# Case-id endings of the ten hard cases: a strong answer hiding one subtle error, and a
+# correct answer whose true claims sound wrong (it tests false alarms).
+SUBTLE_SUFFIX = "_subtle"
+TRICKY_SUFFIX = "_tricky"
 EVAL_ANSWER_LENGTH = "concise"
 EVAL_NEXT_QUESTION = "Which metric would you watch first after shipping this, and why?"
 EVAL_NEXT_KEY_POINTS = ("a metric tied to the user's goal", "how it would be measured")

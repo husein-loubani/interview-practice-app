@@ -222,9 +222,11 @@ def test_temperature_probe_forces_parameter(make_backend):
 def test_run_experiment_passes_workers(make_backend):
     from interview_practice.evaluation.runner import run_experiment
 
-    backend = make_backend([scripted] * 200)
+    backend = make_backend([scripted] * 400)
     df = run_experiment("sol", backend, workers=2, max_spend_usd=1_000)
-    assert len(df) == 24 * config.REPEATS and set(df["quality"]) == {"flawed", "strong"}
+    flawed_or_strong = [case for case in CASES if case.quality in ("flawed", "strong")]
+    assert len(df) == len(flawed_or_strong) * config.REPEATS
+    assert set(df["quality"]) == {"flawed", "strong"}
 
 
 def test_evaluation_pins_the_model(make_backend):
