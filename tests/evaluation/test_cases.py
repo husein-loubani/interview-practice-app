@@ -14,7 +14,7 @@ from interview_practice.evaluation.cases import (
 
 def test_cases_file_valid():
     cases = load_cases()
-    assert len(cases) == 50 and len({case.case_id for case in cases}) == 50
+    assert len(cases) == 56 and len({case.case_id for case in cases}) == 56
     assert all((case.quality == "flawed") == (case.planted_error is not None) for case in cases)
 
 
@@ -87,16 +87,19 @@ def test_case_question_and_context():
 
 
 def test_hard_cases_reuse_the_twelve_questions():
-    # Ten cases written after the first runs showed every prompt at the ceiling: seven strong
-    # answers that hide one subtle error, and three correct answers that sound wrong.
+    # Sixteen cases written after the first runs showed every prompt at the ceiling: strong answers
+    # that hide one subtle error or one wrong number, and correct answers that sound wrong.
     cases = load_cases()
     subtle = [case for case in cases if case.case_id.endswith(config.SUBTLE_SUFFIX)]
+    slips = [case for case in cases if case.case_id.endswith(config.SLIP_SUFFIX)]
     tricky = [case for case in cases if case.case_id.endswith(config.TRICKY_SUFFIX)]
     assert len(subtle) == 7 and all(case.quality == "flawed" for case in subtle)
+    # Six answers whose only error is a number that does not follow from the others.
+    assert len(slips) == 6 and all(case.quality == "flawed" for case in slips)
     assert len(tricky) == 3 and all(case.quality == "strong" for case in tricky)
     originals = {case.question_id: case for case in cases if case.case_id.endswith("_strong")}
-    for case in [*subtle, *tricky]:
+    for case in [*subtle, *slips, *tricky]:
         twin = originals[case.question_id]
         assert (case.question, case.key_points) == (twin.question, twin.key_points)
     # A subtle answer is as long as a strong one, so length cannot give the error away.
-    assert all(len(case.answer) >= 400 for case in subtle)
+    assert all(len(case.answer) >= 400 for case in [*subtle, *slips])
