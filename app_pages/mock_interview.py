@@ -40,11 +40,10 @@ def setup_inputs() -> InterviewContext:
     job_title = st.text_input(
         "Job title", config.DEFAULT_JOB_TITLE, max_chars=config.MAX_SHORT_FIELD_CHARS
     )
-    difficulty = st.radio(
+    difficulty = st.selectbox(
         "Seniority level",
         config.DIFFICULTIES,
         index=1,
-        horizontal=True,
         format_func=config.LEVEL_LABELS.get,
         help="Sets how hard the questions are.",
     )
@@ -132,7 +131,7 @@ def question_preview(draft: dict | None) -> tuple[bool, bool]:
     for note in draft["notes"]:
         st.info(note)
     st.markdown(
-        ui.steps_html([(item.question, "") for item in session.questions]),
+        ui.steps_html([(item.question, "") for item in session.questions], plain=True),
         unsafe_allow_html=True,
     )
     start_column, again_column = st.columns([3, 2])
@@ -182,19 +181,9 @@ def scoreboard(session) -> None:
     if session.assessments:
         average = sum(item.overall for item in session.assessments) / answered
         st.metric("Average so far", f"{average:.1f} / 5")
-        st.dataframe(
-            [
-                {
-                    "#": index + 1,
-                    "Overall": item.overall,
-                    "Correctness": item.scores.correctness,
-                    "Depth": item.scores.depth,
-                    "Communication": item.scores.communication,
-                    "Structure": item.scores.structure,
-                }
-                for index, item in enumerate(session.assessments)
-            ],
-            hide_index=True,
+        st.markdown(
+            ui.score_rows_html([item.overall for item in session.assessments]),
+            unsafe_allow_html=True,
         )
     ui.cost_caption(session.spend_usd, session.tokens)
     model = ui.backend().catalog.get(session.model_id)

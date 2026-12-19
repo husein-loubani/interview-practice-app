@@ -171,8 +171,9 @@ def test_generating_a_new_set_replaces_the_preview(patched_app, fake):
 
 
 def test_seniority_levels_map_to_the_three_difficulties(patched_app):
-    labels = [option for radio in patched_app.radio for option in radio.options]
-    assert {"Junior (easy)", "Mid-level (medium)", "Senior (hard)"} <= set(labels)
+    levels = next(box for box in patched_app.selectbox if box.label == "Seniority level")
+    assert levels.options == ["Junior (easy)", "Mid-level (medium)", "Senior (hard)"]
+    assert levels.value == "medium"
 
 
 PLAN = InterviewPlan(
@@ -214,3 +215,13 @@ def test_questions_to_ask_page_lists_numbered_cards(patched_app, fake):
     assert not at.exception and "How do you measure quality?" in page
     assert "Shows their metrics." in page and "step-cards" in page
     assert "Acme Robotics" in fake.requests[0]["messages"][-1]["content"]
+
+
+def test_plain_steps_drop_the_title_weight_for_long_sentences():
+    assert 'class="steps step-plain"' in ui.steps_html([("A long question?", "")], plain=True)
+
+
+def test_scoreboard_rows_show_one_badge_per_answer():
+    html = ui.score_rows_html([4, 2])
+    assert html.count('class="score-row"') == 2 and "Question 2" in html
+    assert 'score-low">2/5' in html and 'score-high">4/5' in html

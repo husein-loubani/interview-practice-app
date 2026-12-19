@@ -46,15 +46,16 @@ with critique_column:
         st.markdown(f"**Overall** {ui.score_badge(critique.overall)}", unsafe_allow_html=True)
         for beat in critique.beats:
             with st.container(border=True):
-                label, notes, score = st.columns([2, 5, 1.4], vertical_alignment="center")
+                # Name and score share the top line; the notes get the full width below.
+                label, score = st.columns([4, 1], vertical_alignment="center")
                 label.markdown(f"{BEAT_ICONS[beat.beat]} **{beat.beat.capitalize()}**")
-                notes.markdown(
+                score.markdown(ui.score_badge(beat.score), unsafe_allow_html=True)
+                st.markdown(
                     "\n".join(
                         [f"- {item}" for item in beat.went_well]
                         + [f"- To improve: {item}" for item in beat.improve]
                     )
                 )
-                score.markdown(ui.score_badge(beat.score), unsafe_allow_html=True)
         if critique.missing:
             st.markdown("**An interviewer would still ask about:** " + "; ".join(critique.missing))
         st.markdown("**Tighter version**")

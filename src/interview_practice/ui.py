@@ -252,6 +252,17 @@ ol.steps > li:first-child { border-top: 0; padding-top: 0.25rem; }
 }
 .step-title { display: block; font-weight: 600; color: var(--ink); line-height: 1.45; }
 .step-detail { display: block; color: #52606d; font-size: 0.92rem; line-height: 1.5; }
+ol.step-plain .step-title { font-weight: 400; }
+.score-rows { margin: 0.25rem 0 0.75rem; }
+.score-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.35rem 0;
+  border-top: 1px solid #e4e0d7;
+  font-size: 0.95rem;
+}
+.score-row .score-pill { margin-right: 0; }
 /* The same list as separate cards, for a page whose content is the list. */
 ol.step-cards > li, ol.step-cards > li:first-child {
   border: 1px solid #d9d5cc;
@@ -278,8 +289,13 @@ def chips_html(items: Sequence[str]) -> str:
     return f'<div class="chip-row">{chips}</div>'
 
 
-def steps_html(items: Sequence[tuple[str, str]], *, cards: bool = False) -> str:
-    """A numbered list of (title, second line) pairs; `cards` draws each item as its own card.
+def steps_html(
+    items: Sequence[tuple[str, str]], *, cards: bool = False, plain: bool = False
+) -> str:
+    """A numbered list of (title, second line) pairs.
+
+    `cards` draws each item as its own card; `plain` sets the title in regular weight, for
+    items that are whole sentences.
 
     It is a real ordered list, so a screen reader announces the positions; the drawn
     number is decoration and hidden from it.
@@ -291,8 +307,17 @@ def steps_html(items: Sequence[tuple[str, str]], *, cards: bool = False) -> str:
             f'<li><span class="step-number" aria-hidden="true">{number}</span>'
             f'<span><span class="step-title">{escape(title.strip())}</span>{second}</span></li>'
         )
-    classes = "steps step-cards" if cards else "steps"
+    classes = "steps" + (" step-cards" if cards else "") + (" step-plain" if plain else "")
     return f'<ol class="{classes}">{"".join(rows)}</ol>'
+
+
+def score_rows_html(scores: Sequence[int]) -> str:
+    """One line per answered question with its overall score, for the narrow progress column."""
+    rows = "".join(
+        f'<div class="score-row"><span>Question {number}</span>{score_badge(score)}</div>'
+        for number, score in enumerate(scores, start=1)
+    )
+    return f'<div class="score-rows">{rows}</div>'
 
 
 def score_badge(score: int) -> str:
