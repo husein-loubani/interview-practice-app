@@ -1,0 +1,7 @@
+variant,catch_flawed,catch_subtle,catch_slip,false_alarm_strong,false_alarm_tricky
+zero_shot,1.0,1.0,1.0,0.0,0.0
+few_shot,1.0,1.0,1.0,0.027777777777777776,0.0
+chain_of_thought,1.0,1.0,1.0,0.0,0.0
+persona,1.0,1.0,1.0,0.0,0.0
+rubric_anchored,1.0,1.0,1.0,0.0,0.0
+few_shot_cot,1.0,1.0,1.0,0.0,0.0

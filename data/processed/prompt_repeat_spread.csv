@@ -1,0 +1,7 @@
+variant,catch_repeat_0,catch_repeat_1,catch_repeat_2,catch_range,false_alarm_range
+zero_shot,1.0,1.0,1.0,0.0,0.0
+few_shot,1.0,1.0,1.0,0.0,0.06666666666666667
+chain_of_thought,1.0,1.0,1.0,0.0,0.0
+persona,1.0,1.0,1.0,0.0,0.0
+rubric_anchored,1.0,1.0,1.0,0.0,0.0
+few_shot_cot,1.0,1.0,1.0,0.0,0.0

@@ -1,0 +1,4 @@
+measure,Zero-shot
+error named in the assessment or the reply,1.0
+error named in the reply the candidate reads,1.0
+turns,75.0

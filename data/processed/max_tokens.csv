@@ -1,0 +1,4 @@
+max_tokens,truncated_share,empty_reply_share,reasoning_tokens,tool_called
+256,0.5,1.0,55.5,0.0
+1024,0.0,0.0,0.0,1.0
+4000,0.0,0.0,0.0,1.0
