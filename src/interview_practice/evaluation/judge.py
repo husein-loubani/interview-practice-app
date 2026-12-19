@@ -1,0 +1,99 @@
+"""LLM-as-a-judge: grade each feedback turn against the case's reference."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
+
+import pandas as pd
+
+from interview_practice import config
+from interview_practice.catalog import ModelInfo
+from interview_practice.evaluation.cases import EvalCase
+from interview_practice.llm import Backend, LLMError, build_request
+from interview_practice.schemas import (
+    JudgeVerdict,
+    StructuredOutputError,
+    parse_structured,
+    response_format_for,
+)
+from interview_practice.security import wrap_untrusted
+from interview_practice.texts import load_prompt
+
+VERDICT_COLUMNS = {
+    "planted_error_caught": "caught",
+    "false_alarm": "false_alarm",
+    "specificity": "specificity",
+    "actionability": "actionability",
+    "accuracy": "accuracy",
+    "tone": "tone",
+    "rationale": "judge_rationale",
+}
+
+
+def _feedback(row: dict) -> str:
+    assessment = json.loads(row["assessment"]) if row.get("assessment") else None
+    if assessment:
+        assessment.pop("analysis", None)
+    payload = {"private_assessment": assessment, "reply_to_candidate": row.get("reply")}
+    return wrap_untrusted("interviewer_feedback", json.dumps(payload, indent=1))
+
+
+def judge_request(case: EvalCase, row: dict, judge: ModelInfo) -> dict:
+    planted = (
+        f"Planted error: {case.planted_error}"
+        if case.planted_error
+        else "No error was planted in this answer."
+    )
+    content = "\n\n".join(
+        [
+            f"Question: {case.question}",
+            "Key points of a strong answer: " + "; ".join(case.key_points),
+            "Candidate answer:\n" + wrap_untrusted("candidate_answer", case.answer),
+            planted,
+            "Requested interviewer tone: neutral.",
+            "Interviewer output:\n" + _feedback(row),
+        ]
+    )
+    body, _ = build_request(
+        judge,
+        [{"role": "system", "content": load_prompt("judge")}, {"role": "user", "content": content}],
+        config.JUDGE_SETTINGS,
+        response_format=response_format_for(JudgeVerdict),
+    )
+    return body
+
+
+def _judge_one(case: EvalCase, row: dict, backend: Backend, judge_model_id: str) -> dict:
+    empty = {column: None for column in VERDICT_COLUMNS.values()}
+    if row.get("error") or not row.get("reply"):
+        return empty
+    try:
+        result = backend.complete(judge_request(case, row, backend.model(judge_model_id)))
+        verdict = parse_structured(JudgeVerdict, result.text)
+    except (LLMError, StructuredOutputError) as error:
+        return {**empty, "judge_rationale": f"judge failed: {error}"}
+    return {VERDICT_COLUMNS[name]: value for name, value in verdict.model_dump().items()}
+
+
+def judge_rows(
+    cases: Sequence[EvalCase],
+    rows: pd.DataFrame,
+    backend: Backend,
+    *,
+    judge_model_id: str = config.JUDGE_MODEL,
+    workers: int = config.EVAL_WORKERS,
+) -> pd.DataFrame:
+    """The rows with the judge's verdict columns added."""
+    by_id = {case.case_id: case for case in cases}
+    records = rows.to_dict("records")
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        verdicts = list(
+            pool.map(
+                lambda row: _judge_one(by_id[row["case_id"]], row, backend, judge_model_id), records
+            )
+        )
+    judged = pd.concat([rows.reset_index(drop=True), pd.DataFrame(verdicts)], axis=1)
+    judged["judge_model"] = judge_model_id
+    return judged

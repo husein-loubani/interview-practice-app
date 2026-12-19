@@ -1,0 +1,166 @@
+import json
+
+import pytest
+
+from interview_practice import config
+from interview_practice.evaluation.cases import load_cases
+from interview_practice.evaluation.runner import (
+    BudgetExceededError,
+    eval_canary,
+    run_grid,
+    run_turn,
+    temperature_probe,
+)
+from interview_practice.llm import LLMError
+from tests.conftest import fake_result
+
+CASES = load_cases()
+CASE = CASES[0]
+ASSESSMENT = {
+    "analysis": "ok",
+    "scores": {"correctness": 4, "depth": 3, "communication": 4, "structure": 4},
+    "strengths": ["a"],
+    "gaps": ["b"],
+    "factual_errors": [],
+    "overall": 4,
+}
+
+
+def turn_responses(cost=0.0):
+    return [
+        fake_result("", [("record_assessment", ASSESSMENT)], cost=cost),
+        fake_result("Feedback.", cost=cost),
+    ]
+
+
+def scripted(request):
+    """Answer every request: a tool call first, then text after the tool result."""
+    if request["messages"][-1]["role"] == "tool":
+        return fake_result("Feedback.", cost=1.0)
+    return fake_result("", [("record_assessment", ASSESSMENT)], cost=1.0)
+
+
+def test_run_turn_uses_app_prompt(make_backend):
+    backend = make_backend(turn_responses())
+    row = run_turn(
+        CASE,
+        variant="few_shot",
+        model_id=config.DEFAULT_MODEL,
+        settings={},
+        repeat=0,
+        backend=backend,
+    )
+    system = backend.requests[0]["messages"][0]["content"]
+    assert row["tool_called"] and row["overall"] == 4 and row["reply"] == "Feedback."
+    assert "Follow the pattern of these worked examples" in system
+    assert eval_canary(CASE.case_id) in system
+    assert backend.requests[0]["messages"][-1]["content"].startswith("<candidate_answer>")
+
+
+def test_canary_is_stable():
+    assert eval_canary("x") == eval_canary("x") != eval_canary("y")
+
+
+def test_seed_per_repeat(make_backend):
+    backend = make_backend(turn_responses())
+    run_turn(
+        CASE,
+        variant="zero_shot",
+        model_id=config.DEFAULT_MODEL,
+        settings={},
+        repeat=2,
+        backend=backend,
+    )
+    assert backend.requests[0]["seed"] == config.SEEDS[2] and backend.repeats[0] == 2
+
+
+def test_explicit_seed_kept(make_backend):
+    backend = make_backend(turn_responses())
+    run_turn(
+        CASE,
+        variant="zero_shot",
+        model_id=config.DEFAULT_MODEL,
+        settings={"seed": 5},
+        repeat=1,
+        backend=backend,
+    )
+    assert backend.requests[0]["seed"] == 5
+
+
+def test_seedless_model_gets_no_seed(make_backend):
+    backend = make_backend(turn_responses())
+    run_turn(
+        CASE,
+        variant="zero_shot",
+        model_id="anthropic/claude-sonnet-5.5",
+        settings={},
+        repeat=1,
+        backend=backend,
+    )
+    assert "seed" not in backend.requests[0]
+
+
+def test_error_becomes_a_row(make_backend):
+    row = run_turn(
+        CASE,
+        variant="zero_shot",
+        model_id=config.DEFAULT_MODEL,
+        settings={},
+        repeat=0,
+        backend=make_backend([LLMError("boom")]),
+    )
+    assert row["error"] == "boom" and not row["tool_called"]
+
+
+def test_grid_rows(make_backend):
+    backend = make_backend([scripted] * 8)
+    df = run_grid(
+        CASES[:2],
+        variants=["zero_shot", "few_shot"],
+        model_ids=[config.DEFAULT_MODEL],
+        settings_list=[{}],
+        repeats=1,
+        backend=backend,
+        workers=1,
+        max_spend_usd=100,
+    )
+    assert len(df) == 4 and set(df["variant"]) == {"zero_shot", "few_shot"}
+    assert json.loads(df["settings"].iloc[0]) == {}
+
+
+def test_grid_stops_at_budget(make_backend):
+    backend = make_backend([scripted] * 20)
+    with pytest.raises(BudgetExceededError) as stopped:
+        run_grid(
+            CASES[:5],
+            variants=["zero_shot"],
+            model_ids=[config.DEFAULT_MODEL],
+            settings_list=[{}],
+            repeats=1,
+            backend=backend,
+            max_spend_usd=2.5,
+            workers=1,
+        )
+    assert 1 <= len(stopped.value.rows) <= 2
+
+
+def test_byok_models_do_not_count_toward_budget(make_backend):
+    backend = make_backend([scripted] * 8)
+    df = run_grid(
+        CASES[:2],
+        variants=["zero_shot"],
+        model_ids=["anthropic/claude-sonnet-5.5"],
+        settings_list=[{}],
+        repeats=2,
+        backend=backend,
+        max_spend_usd=0.5,
+        workers=1,
+    )
+    assert len(df) == 4
+
+
+def test_temperature_probe_forces_parameter(make_backend):
+    backend = make_backend([fake_result("Q one"), fake_result("Q two")])
+    df = temperature_probe(backend, config.DEFAULT_MODEL, temperatures=[0.0, 2.0], samples=1)
+    assert [request["temperature"] for request in backend.requests] == [0.0, 2.0]
+    assert list(df["text"]) == ["Q one", "Q two"]

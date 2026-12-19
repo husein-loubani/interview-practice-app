@@ -229,6 +229,16 @@ CONFIDENCE_LEVEL = 0.95
 ALPHA = 0.05
 EVAL_WORKERS = 6
 OPENROUTER_BUDGET_USD = 4.5
+# Models billed to Hussein's own provider key through OpenRouter BYOK, not to the
+# OpenRouter balance.
+BYOK_PREFIXES = ("anthropic/",)
+CRITIQUE_SETTINGS = {"reasoning_effort": "medium", "max_tokens": 8000}
+PROBE_SETTINGS = {"max_tokens": 200}
+PROBE_SEED = 7
+PROBE_PROMPT = (
+    "Write one original interview question for an AI Engineer about retrieval-augmented "
+    "generation. Reply with the question only."
+)
 CALIBRATION_SAMPLE_SIZE = 20
 RANDOM_SEED = 42
 QUALITY_RANK = {"non_answer": 0, "flawed": 1, "partial": 2, "strong": 3}
