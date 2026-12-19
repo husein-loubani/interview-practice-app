@@ -10,6 +10,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from sklearn.metrics import roc_auc_score
 
 from interview_practice import config
 from interview_practice.evaluation.metrics import (
@@ -18,10 +19,12 @@ from interview_practice.evaluation.metrics import (
     mcnemar_p,
     per_case_majority,
     per_case_mean,
+    summarize,
     weighted_kappa,
     wilcoxon_p,
 )
 from interview_practice.llm import billed_cost
+from interview_practice.memory import pair_similarities, threshold_for_false_positive_rate
 
 CALIBRATION_COLUMNS = [
     "sample_id",
@@ -181,6 +184,15 @@ def calibration_agreement(human: pd.DataFrame, judged: pd.DataFrame) -> dict:
     return result
 
 
+def calibration_report(human: pd.DataFrame, judges: Mapping[str, pd.DataFrame]) -> pd.DataFrame:
+    """One row per judge: how many of Hussein's scores it is compared with, and the agreement."""
+    rows = []
+    for name, judged in judges.items():
+        agreement = calibration_agreement(human, judged)
+        rows.append({"judge": name, "scored": agreement.pop("n"), **agreement})
+    return pd.DataFrame(rows)
+
+
 def judge_agreement(first: pd.DataFrame, second: pd.DataFrame) -> dict:
     """How far two judges agree on the same turns: catches, each score, and the mean gap."""
     joined = first.assign(turn_key=turn_keys(first)).merge(
@@ -220,6 +232,66 @@ def hard_case_table(judged: pd.DataFrame, *, by: str) -> pd.DataFrame:
             turns = group[(kinds.loc[group.index] == kind) & group["false_alarm"].notna()]
             row[f"false_alarm_{kind}"] = float(turns["false_alarm"].astype(float).mean())
         rows.append(row)
+    return pd.DataFrame(rows)
+
+
+PREVIEW_CHARS = 160
+
+
+def request_outline(body: Mapping) -> pd.DataFrame:
+    """A request body as a table: each message with its role, then the tools and the settings."""
+
+    def text_of(content) -> str:
+        if isinstance(content, list):
+            content = "".join(block.get("text", "") for block in content)
+        flat = " ".join(str(content or "").split())
+        return flat if len(flat) <= PREVIEW_CHARS else flat[:PREVIEW_CHARS] + "..."
+
+    rows = [
+        {
+            "part": f"message {number}",
+            "role": message["role"],
+            "content": text_of(message.get("content")),
+        }
+        for number, message in enumerate(body["messages"], start=1)
+    ]
+    tools = ", ".join(tool["function"]["name"] for tool in body.get("tools", []))
+    settings = ", ".join(
+        f"{name}={value}"
+        for name, value in body.items()
+        if name not in ("model", "messages", "tools", "provider", "models")
+    )
+    rows.append({"part": "tools", "role": "", "content": tools})
+    rows.append({"part": "settings", "role": "", "content": settings})
+    return pd.DataFrame(rows)
+
+
+def settings_summary(judged: pd.DataFrame, key: str) -> pd.DataFrame:
+    """Metrics per level of one setting, with the output and reasoning tokens it produced."""
+    rows = judged.assign(level=judged["settings"].map(lambda text: json.loads(text).get(key)))
+    tokens = rows.groupby("level")[["completion_tokens", "reasoning_tokens"]].mean().reset_index()
+    return summarize(rows, by=["level"]).merge(tokens, on="level")
+
+
+def embedding_comparison(
+    pairs: pd.DataFrame, embedders: Mapping[str, Callable], *, max_rate: float
+) -> pd.DataFrame:
+    """Each embedding setup on the labeled pairs: AUC, the cost-based cut and what it flags."""
+    pair_list = list(zip(pairs["first"], pairs["second"], strict=True))
+    labels = pairs["is_paraphrase"].to_numpy().astype(bool)
+    rows = []
+    for name, embed in embedders.items():
+        similarities = pair_similarities(pair_list, embed)
+        cut = threshold_for_false_positive_rate(similarities, labels, max_rate=max_rate)
+        rows.append(
+            {
+                "setup": name,
+                "auc": float(roc_auc_score(labels, similarities)),
+                "threshold": cut,
+                "paraphrases_flagged": float((similarities[labels] >= cut).mean()),
+                "others_flagged": float((similarities[~labels] >= cut).mean()),
+            }
+        )
     return pd.DataFrame(rows)
 
 
@@ -299,7 +371,8 @@ def refusal_log(entries: Iterable[Mapping], *, fixed_at: float, model_id: str) -
             system = "".join(block.get("text", "") for block in system)
         choice = (response.get("choices") or [{}])[0]
         refused = choice.get("finish_reason") == config.REFUSAL_FINISH_REASON
-        cost, _ = billed_cost(response.get("usage") or {})
+        usage = response.get("usage") or {}
+        cost, _ = billed_cost(usage)
         rows.append(
             {
                 "run": "before the fix"
@@ -308,6 +381,10 @@ def refusal_log(entries: Iterable[Mapping], *, fixed_at: float, model_id: str) -
                 "variant": technique_of(system),
                 "refused": refused,
                 "refused_cost_usd": (cost or 0.0) if refused else 0.0,
+                "cost_usd": cost or 0.0,
+                "prompt_tokens": usage.get("prompt_tokens") or 0,
+                "cached_tokens": (usage.get("prompt_tokens_details") or {}).get("cached_tokens")
+                or 0,
             }
         )
     table = (
@@ -317,10 +394,18 @@ def refusal_log(entries: Iterable[Mapping], *, fixed_at: float, model_id: str) -
             calls=("refused", "size"),
             refused=("refused", "sum"),
             refused_cost_usd=("refused_cost_usd", "sum"),
+            cost_usd=("cost_usd", "sum"),
+            prompt_tokens=("prompt_tokens", "sum"),
+            cached_tokens=("cached_tokens", "sum"),
         )
         .reset_index()
     )
     table["refused_share"] = table["refused"] / table["calls"]
+    table["cost_per_call"] = table["cost_usd"] / table["calls"]
+    table["cached_share"] = table["cached_tokens"] / table["prompt_tokens"].where(
+        table["prompt_tokens"] > 0
+    )
+    table = table.drop(columns=["prompt_tokens", "cached_tokens"])
     table["run"] = pd.Categorical(table["run"], ["before the fix", "after the fix"])
     table["variant"] = pd.Categorical(table["variant"], list(config.VARIANTS))
     return table.sort_values(["run", "variant"]).reset_index(drop=True)

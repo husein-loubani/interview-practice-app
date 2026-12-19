@@ -74,7 +74,8 @@ GUARD_MODEL = CHEAP_MODEL
 # second judge is the graded model's own family, used to measure that preference.
 JUDGE_MODEL = CHEAP_MODEL
 SECOND_JUDGE_MODEL = DEFAULT_MODEL
-CRITIQUE_MODEL = DEFAULT_MODEL
+# The critique comes from a strong model of another family than the app's own.
+CRITIQUE_MODEL = "openai/gpt-6.1-sol"
 MODEL_LABELS = {
     "openai/gpt-6-luna": "GPT-6 Luna (OpenAI, fast and cheap)",
     "anthropic/claude-sonnet-5.5": "Claude Sonnet 5.5 (Anthropic)",

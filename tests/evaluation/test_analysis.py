@@ -5,18 +5,22 @@ import pytest
 from interview_practice.evaluation.analysis import (
     apply_decision_rule,
     calibration_agreement,
+    calibration_report,
     calibration_sample,
     case_kind,
+    embedding_comparison,
     hard_case_table,
     judge_agreement,
     pairwise_tests,
     redteam_summary,
     refusal_log,
     repeat_spread,
+    request_outline,
     save_tables,
     score_by_kind,
     seed_repeatability,
     self_preference_table,
+    settings_summary,
     temperature_table,
     truncation_table,
     turn_keys,
@@ -352,3 +356,75 @@ def test_repeat_spread_reports_each_repeat_and_the_range():
     spread = repeat_spread(rows, by="variant").set_index("variant").loc["a"]
     assert spread["catch_repeat_0"] == 1.0 and spread["catch_repeat_1"] == 0.5
     assert spread["catch_range"] == 0.5
+
+
+def test_request_outline_lists_roles_tools_and_settings():
+    body = {
+        "model": "m",
+        "messages": [
+            {"role": "system", "content": [{"type": "text", "text": "Rules " * 60}]},
+            {"role": "assistant", "content": "What is RAG?"},
+            {"role": "user", "content": "<candidate_answer>\nRetrieval.\n</candidate_answer>"},
+        ],
+        "tools": [
+            {"function": {"name": "record_assessment"}},
+            {"function": {"name": "end_interview"}},
+        ],
+        "reasoning": {"effort": "low"},
+        "max_tokens": 2000,
+    }
+    outline = request_outline(body)
+    assert list(outline["part"])[:3] == ["message 1", "message 2", "message 3"]
+    assert list(outline["role"])[:3] == ["system", "assistant", "user"]
+    assert len(outline.loc[0, "content"]) <= 163 and outline.loc[0, "content"].endswith("...")
+    rest = outline.set_index("part")["content"]
+    assert rest["tools"] == "record_assessment, end_interview"
+    assert "max_tokens=2000" in rest["settings"] and "effort" in rest["settings"]
+
+
+def test_calibration_report_has_a_row_per_judge_even_before_scoring():
+    judged = judged_frame()
+    sample = calibration_sample(judged, strata={"flawed": 4}, seed=3)
+    report = calibration_report(sample, {"Luna": judged, "Sonnet": judged})
+    assert list(report["judge"]) == ["Luna", "Sonnet"] and set(report["scored"]) == {0}
+
+
+def test_settings_summary_adds_token_columns_per_level():
+    judged = judged_frame().assign(
+        settings=lambda frame: frame["variant"].map(
+            {"a": '{"reasoning_effort": "low"}', "b": '{"reasoning_effort": "high"}'}
+        ),
+        completion_tokens=100,
+        reasoning_tokens=lambda frame: frame["variant"].map({"a": 0, "b": 40}),
+        overall=lambda frame: frame["quality"].map({"flawed": 2, "strong": 4}),
+    )
+    summary = settings_summary(judged, "reasoning_effort").set_index("level")
+    assert (
+        summary.loc["high", "reasoning_tokens"] == 40 and summary.loc["low", "catch_rate"] == 0.75
+    )
+
+
+def test_embedding_comparison_scores_each_setup_on_the_pairs():
+    pairs = pd.DataFrame(
+        {
+            "first": ["a", "b", "c", "d"],
+            "second": ["a2", "b2", "x", "y"],
+            "is_paraphrase": [True, True, False, False],
+        }
+    )
+
+    def good(texts):
+        return np.array(
+            [
+                [1.0, 0.0] if text[0] in "ab" else [0.0, 1.0] if text in "cd" else [1.0, 0.2]
+                for text in texts
+            ]
+        )
+
+    def blind(texts):
+        return np.array([[1.0, 0.0] for _ in texts])
+
+    table = embedding_comparison(pairs, {"good": good, "blind": blind}, max_rate=0.2)
+    table = table.set_index("setup")
+    assert table.loc["good", "auc"] == 1.0 and table.loc["good", "paraphrases_flagged"] == 1.0
+    assert table.loc["blind", "auc"] == 0.5
