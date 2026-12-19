@@ -1,0 +1,303 @@
+"""
+One backend for OpenRouter and Ollama through the official OpenAI SDK.
+
+`build_request` turns a model, messages and settings into the exact JSON body
+sent to the provider, dropping any setting the model does not list as supported
+(OpenRouter would otherwise ignore it silently). `Backend.complete` sends the
+body, caches the raw response under a hash of the body, and parses cached and
+fresh responses the same way.
+"""
+
+from __future__ import annotations
+
+import base64
+import binascii
+import json
+import os
+import time
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from typing import Any
+
+import numpy as np
+import openai
+
+from interview_practice import config
+from interview_practice.cache import ResponseCache, request_key
+from interview_practice.catalog import (
+    CatalogError,
+    ModelInfo,
+    chat_models,
+    local_models,
+    refresh_catalog,
+)
+
+# Fields the SDK's create() takes by name; everything else travels in extra_body.
+SDK_NAMED_FIELDS = ("model", "messages")
+
+
+class LLMError(RuntimeError):
+    """A provider call failed; `user_message` says why in plain words."""
+
+    def __init__(self, user_message: str) -> None:
+        super().__init__(user_message)
+        self.user_message = user_message
+
+
+@dataclass
+class ToolCall:
+    id: str
+    name: str
+    arguments: dict | None
+    raw_arguments: str
+
+
+@dataclass
+class LLMResult:
+    text: str
+    tool_calls: list[ToolCall]
+    finish_reason: str
+    prompt_tokens: int
+    completion_tokens: int
+    reasoning_tokens: int
+    cost_usd: float
+    latency_s: float
+    model_used: str
+    images: list[bytes]
+    cached: bool
+    request: dict
+    message: dict = field(default_factory=dict)
+
+
+def build_request(
+    model: ModelInfo,
+    messages: list[dict],
+    settings: Mapping[str, Any] | None = None,
+    *,
+    tools: list[dict] | None = None,
+    tool_choice: str | dict | None = None,
+    response_format: dict | None = None,
+    modalities: list[str] | None = None,
+) -> tuple[dict, list[str]]:
+    """The request body and the names of the settings dropped as unsupported."""
+    body: dict[str, Any] = {"model": model.id, "messages": messages}
+    dropped = []
+    for name, value in (settings or {}).items():
+        if value is None:
+            continue
+        if name not in model.supported_parameters:
+            dropped.append(name)
+        elif name == "reasoning_effort":
+            body["reasoning"] = {"effort": value}
+        else:
+            body[name] = value
+    if tools:
+        body["tools"] = tools
+    if tool_choice is not None:
+        body["tool_choice"] = tool_choice
+    if response_format is not None:
+        body["response_format"] = response_format
+    if modalities is not None:
+        body["modalities"] = modalities
+    if model.provider == "openrouter":
+        body["provider"] = dict(config.PROVIDER_PREFERENCES)
+        fallbacks = config.FALLBACK_MODELS.get(model.id)
+        if fallbacks:
+            body["models"] = [model.id, *fallbacks]
+    return body, dropped
+
+
+def _decode_image(url: str) -> bytes | None:
+    if not url.startswith("data:") or "," not in url:
+        return None
+    try:
+        return base64.b64decode(url.split(",", 1)[1], validate=True)
+    except (binascii.Error, ValueError):
+        return None
+
+
+def parse_response(
+    raw: dict, *, model: ModelInfo, latency_s: float, cached: bool, request: dict
+) -> LLMResult:
+    """Text, tool calls, images, token counts and cost from a chat completion dict."""
+    choice = (raw.get("choices") or [{}])[0]
+    message = choice.get("message") or {}
+    tool_calls = []
+    for call in message.get("tool_calls") or []:
+        function = call.get("function") or {}
+        raw_arguments = function.get("arguments") or ""
+        try:
+            arguments = json.loads(raw_arguments) if raw_arguments else {}
+        except json.JSONDecodeError:
+            arguments = None
+        if not isinstance(arguments, dict):
+            arguments = None
+        tool_calls.append(
+            ToolCall(
+                id=call.get("id", ""),
+                name=function.get("name", ""),
+                arguments=arguments,
+                raw_arguments=raw_arguments,
+            )
+        )
+    images = []
+    for image in message.get("images") or []:
+        decoded = _decode_image((image.get("image_url") or {}).get("url", ""))
+        if decoded is not None:
+            images.append(decoded)
+    usage = raw.get("usage") or {}
+    details = usage.get("completion_tokens_details") or {}
+    prompt_tokens = usage.get("prompt_tokens") or 0
+    completion_tokens = usage.get("completion_tokens") or 0
+    image_tokens = details.get("image_tokens") or 0
+    reported = usage.get("cost")
+    cost = (
+        float(reported)
+        if reported is not None
+        else model.cost_usd(prompt_tokens, completion_tokens - image_tokens, image_tokens)
+    )
+    history = {"role": "assistant", "content": message.get("content") or ""}
+    if message.get("tool_calls"):
+        history["tool_calls"] = message["tool_calls"]
+    # Anthropic models need their reasoning blocks back when a tool call continues.
+    if message.get("reasoning_details"):
+        history["reasoning_details"] = message["reasoning_details"]
+    return LLMResult(
+        text=message.get("content") or "",
+        tool_calls=tool_calls,
+        finish_reason=choice.get("finish_reason") or "",
+        prompt_tokens=prompt_tokens,
+        completion_tokens=completion_tokens,
+        reasoning_tokens=details.get("reasoning_tokens") or 0,
+        cost_usd=cost,
+        latency_s=latency_s,
+        model_used=raw.get("model") or model.id,
+        images=images,
+        cached=cached,
+        request=request,
+        message=history,
+    )
+
+
+def _status_message(error: openai.APIStatusError) -> str:
+    detail = str(error.message)[:300]
+    messages = {
+        401: f"OpenRouter rejected the API key. Check {config.OPENROUTER_KEY_ENV}.",
+        402: "OpenRouter says the account is out of credit. Add credit on openrouter.ai.",
+        403: f"The request was refused by a moderation or policy check ({detail}).",
+        404: f"No provider could serve this request ({detail}).",
+        408: "The model took too long to answer. Try again.",
+        429: "Too many requests right now. Wait a moment and try again.",
+    }
+    return messages.get(error.status_code, f"The model call failed ({detail}).")
+
+
+class Backend:
+    """Sends requests to OpenRouter or Ollama, with caching and readable errors."""
+
+    def __init__(
+        self,
+        catalog: dict[str, ModelInfo],
+        cache: ResponseCache | None,
+        api_key: str | None,
+        *,
+        client_factory: Callable[[str], Any] | None = None,
+    ) -> None:
+        self.catalog = catalog
+        self.cache = cache
+        self.api_key = api_key
+        self._client_factory = client_factory or self._make_client
+        self._clients: dict[str, Any] = {}
+
+    @property
+    def has_openrouter_key(self) -> bool:
+        return bool(self.api_key)
+
+    def _make_client(self, provider: str) -> openai.OpenAI:
+        if provider == "ollama":
+            return openai.OpenAI(
+                base_url=config.OLLAMA_BASE_URL,
+                api_key=config.OLLAMA_PLACEHOLDER_KEY,
+                timeout=config.REQUEST_TIMEOUT_S,
+                max_retries=config.CLIENT_MAX_RETRIES,
+            )
+        return openai.OpenAI(
+            base_url=config.OPENROUTER_BASE_URL,
+            api_key=self.api_key,
+            timeout=config.REQUEST_TIMEOUT_S,
+            max_retries=config.CLIENT_MAX_RETRIES,
+        )
+
+    def _client(self, provider: str) -> Any:
+        if provider == "openrouter" and not self.api_key:
+            raise LLMError(
+                f"No OpenRouter key found. Set {config.OPENROUTER_KEY_ENV} in your shell, "
+                "or pick the local Gemma model."
+            )
+        if provider not in self._clients:
+            self._clients[provider] = self._client_factory(provider)
+        return self._clients[provider]
+
+    def model(self, model_id: str) -> ModelInfo:
+        try:
+            return self.catalog[model_id]
+        except KeyError as error:
+            raise LLMError(f"Model {model_id} is not available right now.") from error
+
+    def complete(self, request: dict, *, repeat: int = 0) -> LLMResult:
+        model = self.model(request["model"])
+        key = request_key(request, provider=model.provider, repeat=repeat)
+        if self.cache is not None:
+            stored = self.cache.get(key)
+            if stored is not None:
+                return parse_response(
+                    stored["response"],
+                    model=model,
+                    latency_s=stored["latency_s"],
+                    cached=True,
+                    request=request,
+                )
+        client = self._client(model.provider)
+        extra = {name: value for name, value in request.items() if name not in SDK_NAMED_FIELDS}
+        started = time.perf_counter()
+        try:
+            response = client.chat.completions.create(
+                model=request["model"], messages=request["messages"], extra_body=extra
+            )
+        except openai.APIConnectionError as error:
+            where = (
+                "Ollama (is `ollama serve` running?)"
+                if model.provider == "ollama"
+                else ("OpenRouter")
+            )
+            raise LLMError(f"Could not reach {where}.") from error
+        except openai.APIStatusError as error:
+            raise LLMError(_status_message(error)) from error
+        latency = time.perf_counter() - started
+        raw = response.model_dump()
+        if self.cache is not None:
+            self.cache.put(key, {"request": request, "response": raw, "latency_s": latency})
+        return parse_response(raw, model=model, latency_s=latency, cached=False, request=request)
+
+    def embed(self, texts: list[str]) -> np.ndarray:
+        """Unit-length embeddings from the local Qwen3 embedding model."""
+        client = self._client("ollama")
+        try:
+            response = client.embeddings.create(model=config.EMBEDDING_MODEL, input=texts)
+        except (openai.APIConnectionError, openai.APIStatusError) as error:
+            raise LLMError("The local embedding model is unavailable.") from error
+        vectors = np.array([item.embedding for item in response.data], dtype=float)
+        return vectors / np.linalg.norm(vectors, axis=1, keepdims=True)
+
+
+def get_backend() -> Backend:
+    """The app's backend: key from the environment, live catalog, local models, disk cache."""
+    try:
+        catalog = refresh_catalog()
+    except CatalogError:
+        catalog = {}
+    for model in chat_models(catalog, local_models()):
+        catalog.setdefault(model.id, model)
+    return Backend(
+        catalog, ResponseCache(config.RESPONSE_CACHE_DIR), os.environ.get(config.OPENROUTER_KEY_ENV)
+    )

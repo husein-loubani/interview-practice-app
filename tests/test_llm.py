@@ -1,0 +1,214 @@
+import base64
+import json
+
+import httpx
+import openai
+import pytest
+
+from interview_practice import config
+from interview_practice.cache import ResponseCache
+from interview_practice.llm import Backend, LLMError, build_request, parse_response
+
+MESSAGES = [{"role": "user", "content": "Ask me about RAG"}]
+PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"0" * 32
+
+
+def raw_text(text, *, cost=None, reasoning_tokens=0, prompt_tokens=10, completion_tokens=5):
+    usage = {
+        "prompt_tokens": prompt_tokens,
+        "completion_tokens": completion_tokens,
+        "completion_tokens_details": {"reasoning_tokens": reasoning_tokens},
+    }
+    if cost is not None:
+        usage["cost"] = cost
+    return {
+        "model": "openai/gpt-6-luna",
+        "choices": [{"message": {"role": "assistant", "content": text}, "finish_reason": "stop"}],
+        "usage": usage,
+    }
+
+
+def raw_with_tool_args(arguments):
+    raw = raw_text("")
+    raw["choices"][0]["message"]["tool_calls"] = [
+        {
+            "id": "c1",
+            "type": "function",
+            "function": {"name": "record_assessment", "arguments": arguments},
+        }
+    ]
+    raw["choices"][0]["finish_reason"] = "tool_calls"
+    return raw
+
+
+def raw_with_image(data):
+    raw = raw_text("Here is the portrait")
+    url = "data:image/png;base64," + base64.b64encode(data).decode()
+    raw["choices"][0]["message"]["images"] = [{"type": "image_url", "image_url": {"url": url}}]
+    return raw
+
+
+class CountingClient:
+    """Stands in for the OpenAI client: counts calls and returns one fixed response."""
+
+    def __init__(self, raw=None, error=None):
+        self.calls = 0
+        self.raw = raw or raw_text("hello", cost=0.001)
+        self.error = error
+        self.chat = self
+        self.completions = self
+
+    def create(self, **kwargs):
+        self.calls += 1
+        self.kwargs = kwargs
+        if self.error is not None:
+            raise self.error
+        return type("Response", (), {"model_dump": lambda _self: self.raw})()
+
+
+def status_error(code):
+    request = httpx.Request("POST", "https://openrouter.ai/api/v1/chat/completions")
+    response = httpx.Response(code, request=request, json={"error": {"message": "nope"}})
+    return openai.APIStatusError("nope", response=response, body=None)
+
+
+def backend_with(catalog, client, cache=None):
+    return Backend(catalog, cache, api_key="test-key", client_factory=lambda provider: client)
+
+
+def test_unsupported_settings_dropped(luna):
+    body, dropped = build_request(luna, MESSAGES, {"temperature": 0.2, "max_tokens": 300})
+    assert "temperature" not in body and dropped == ["temperature"] and body["max_tokens"] == 300
+
+
+def test_reasoning_effort_nested(luna):
+    body, _ = build_request(luna, MESSAGES, {"reasoning_effort": "low"})
+    assert body["reasoning"] == {"effort": "low"} and "reasoning_effort" not in body
+
+
+def test_gemma_keeps_temperature_and_drops_reasoning(gemma):
+    body, dropped = build_request(gemma, MESSAGES, {"temperature": 0.9, "reasoning_effort": "low"})
+    assert body["temperature"] == 0.9 and dropped == ["reasoning_effort"]
+
+
+def test_openrouter_extras_only_on_openrouter(luna, gemma):
+    luna_body, _ = build_request(luna, MESSAGES)
+    assert luna_body["provider"] == config.PROVIDER_PREFERENCES
+    assert luna_body["models"] == ["openai/gpt-6-luna", "openai/gpt-6.1-sol"]
+    gemma_body, _ = build_request(gemma, MESSAGES)
+    assert "provider" not in gemma_body and "models" not in gemma_body
+
+
+def test_tools_and_format_passed_through(luna):
+    tool = {"type": "function", "function": {"name": "f", "parameters": {}}}
+    body, _ = build_request(
+        luna, MESSAGES, tools=[tool], tool_choice="auto", response_format={"type": "json_object"}
+    )
+    assert body["tools"] == [tool] and body["tool_choice"] == "auto"
+    assert body["response_format"] == {"type": "json_object"}
+
+
+def test_parse_tool_call(luna):
+    result = parse_response(
+        raw_with_tool_args('{"overall": 4}'), model=luna, latency_s=1.0, cached=False, request={}
+    )
+    assert result.tool_calls[0].name == "record_assessment"
+    assert result.tool_calls[0].arguments == {"overall": 4}
+    assert result.message["tool_calls"][0]["id"] == "c1"
+
+
+def test_parse_invalid_tool_json(luna):
+    call = parse_response(
+        raw_with_tool_args("{oops"), model=luna, latency_s=1.0, cached=False, request={}
+    ).tool_calls[0]
+    assert call.arguments is None and call.raw_arguments == "{oops"
+
+
+def test_reported_cost_preferred_and_reasoning_tokens(luna):
+    result = parse_response(
+        raw_text("hi", cost=0.0123, reasoning_tokens=120),
+        model=luna,
+        latency_s=1.0,
+        cached=False,
+        request={},
+    )
+    assert result.cost_usd == 0.0123 and result.reasoning_tokens == 120
+
+
+def test_cost_computed_without_report(luna):
+    result = parse_response(
+        raw_text("hi", prompt_tokens=1_000, completion_tokens=500),
+        model=luna,
+        latency_s=1.0,
+        cached=False,
+        request={},
+    )
+    assert result.cost_usd == pytest.approx(0.00035)
+
+
+def test_images_decoded(image_model):
+    result = parse_response(
+        raw_with_image(PNG_BYTES), model=image_model, latency_s=1.0, cached=False, request={}
+    )
+    assert result.images == [PNG_BYTES]
+
+
+def test_complete_uses_cache(tmp_path, catalog):
+    client = CountingClient()
+    backend = backend_with(catalog, client, ResponseCache(tmp_path))
+    body, _ = build_request(catalog["openai/gpt-6-luna"], MESSAGES)
+    first, second = backend.complete(body), backend.complete(body)
+    assert client.calls == 1 and not first.cached and second.cached
+    assert second.text == "hello"
+
+
+def test_repeat_is_a_separate_call(tmp_path, catalog):
+    client = CountingClient()
+    backend = backend_with(catalog, client, ResponseCache(tmp_path))
+    body, _ = build_request(catalog["anthropic/claude-sonnet-5.5"], MESSAGES)
+    backend.complete(body, repeat=0)
+    backend.complete(body, repeat=1)
+    assert client.calls == 2
+
+
+def test_nonstandard_fields_go_through_extra_body(catalog):
+    client = CountingClient()
+    body, _ = build_request(catalog["openai/gpt-6-luna"], MESSAGES, {"reasoning_effort": "low"})
+    backend_with(catalog, client).complete(body)
+    assert client.kwargs["model"] == "openai/gpt-6-luna"
+    assert client.kwargs["extra_body"]["reasoning"] == {"effort": "low"}
+
+
+def test_missing_key_raises_readable_error(catalog):
+    body, _ = build_request(catalog["openai/gpt-6-luna"], MESSAGES)
+    with pytest.raises(LLMError, match="OPENROUTER_API_KEY"):
+        Backend(catalog, None, api_key=None).complete(body)
+
+
+def test_gemma_works_without_key(catalog):
+    client = CountingClient()
+    body, _ = build_request(catalog[config.LOCAL_CHAT_MODEL], MESSAGES)
+    backend = Backend(catalog, None, api_key=None, client_factory=lambda provider: client)
+    assert backend.complete(body).text == "hello"
+
+
+def test_402_maps_to_credit_message(catalog):
+    body, _ = build_request(catalog["openai/gpt-6-luna"], MESSAGES)
+    with pytest.raises(LLMError, match="credit"):
+        backend_with(catalog, CountingClient(error=status_error(402))).complete(body)
+
+
+def test_ollama_down_maps_to_readable_error(catalog):
+    request = httpx.Request("POST", config.OLLAMA_BASE_URL)
+    error = openai.APIConnectionError(request=request)
+    body, _ = build_request(catalog[config.LOCAL_CHAT_MODEL], MESSAGES)
+    with pytest.raises(LLMError, match="Ollama"):
+        backend_with(catalog, CountingClient(error=error)).complete(body)
+
+
+def test_cached_files_hold_no_key(tmp_path, catalog):
+    backend = backend_with(catalog, CountingClient(), ResponseCache(tmp_path))
+    body, _ = build_request(catalog["openai/gpt-6-luna"], MESSAGES)
+    backend.complete(body)
+    stored = "".join(path.read_text() for path in tmp_path.rglob("*.json"))
+    assert "test-key" not in stored and json.loads(stored)["request"] == body
