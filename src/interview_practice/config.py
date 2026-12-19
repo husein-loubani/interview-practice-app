@@ -1,0 +1,227 @@
+"""Every constant the app, the evaluation and the notebook read."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+# Paths
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+DATA_DIR = PROJECT_ROOT / "data"
+EVAL_DIR = DATA_DIR / "eval"
+INTERIM_DIR = DATA_DIR / "interim"
+PROCESSED_DIR = DATA_DIR / "processed"
+REPORTS_DIR = PROJECT_ROOT / "reports"
+FIGURES_DIR = REPORTS_DIR / "figures"
+RESPONSE_CACHE_DIR = INTERIM_DIR / "responses"
+CHROMA_DIR = INTERIM_DIR / "question_memory"
+CATALOG_PATH = INTERIM_DIR / "openrouter_models.json"
+EVAL_CASES_PATH = EVAL_DIR / "cases.jsonl"
+QUESTION_PAIRS_PATH = EVAL_DIR / "question_pairs.jsonl"
+ATTACKS_PATH = EVAL_DIR / "attacks.jsonl"
+CALIBRATION_PATH = EVAL_DIR / "calibration_scores.csv"
+JAILBREAK_XLSX = REPORTS_DIR / "jailbreak_results.xlsx"
+CRITIQUE_PATH = REPORTS_DIR / "llm_critique.md"
+
+# Endpoints
+OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+OPENROUTER_MODELS_URL = f"{OPENROUTER_BASE_URL}/models"
+OPENROUTER_KEY_ENV = "OPENROUTER_API_KEY"
+OLLAMA_BASE_URL = "http://localhost:11434/v1"
+OLLAMA_TAGS_URL = "http://localhost:11434/api/tags"
+# Ollama ignores the key, but the OpenAI client refuses to start without one.
+OLLAMA_PLACEHOLDER_KEY = "ollama"
+REQUEST_TIMEOUT_S = 120.0
+CATALOG_TIMEOUT_S = 10.0
+OLLAMA_PROBE_TIMEOUT_S = 2.0
+CLIENT_MAX_RETRIES = 2
+
+# Models
+DEFAULT_MODEL = "openai/gpt-6-luna"
+OPENROUTER_CHAT_MODELS = (
+    "openai/gpt-6-luna",
+    "anthropic/claude-sonnet-5.5",
+    "openai/gpt-6.1-sol",
+)
+LOCAL_CHAT_MODEL = "gemma4:latest"
+EMBEDDING_MODEL = "qwen3-embedding:0.6b"
+IMAGE_MODEL = "google/gemini-3.1-flash-image"
+GUARD_MODEL = DEFAULT_MODEL
+JUDGE_MODEL = "anthropic/claude-sonnet-5.5"
+SECOND_JUDGE_MODEL = DEFAULT_MODEL
+CRITIQUE_MODEL = JUDGE_MODEL
+MODEL_LABELS = {
+    "openai/gpt-6-luna": "GPT-6 Luna (OpenAI, fast and cheap)",
+    "anthropic/claude-sonnet-5.5": "Claude Sonnet 5.5 (Anthropic)",
+    "openai/gpt-6.1-sol": "GPT-6.1 Sol (OpenAI, strongest)",
+    "gemma4:latest": "Gemma 4 8B (open weights, runs locally)",
+    "google/gemini-3.1-flash-image": "Gemini 3.1 Flash Image",
+}
+# Own improvement from the OpenRouter docs: route only to providers that do not
+# store or train on prompts, and fail over to a second model on provider errors.
+PROVIDER_PREFERENCES = {"data_collection": "deny"}
+FALLBACK_MODELS = {"openai/gpt-6-luna": ("openai/gpt-6.1-sol",)}
+# Parameters Ollama's OpenAI-compatible endpoint honors.
+OLLAMA_SUPPORTED_PARAMETERS = (
+    "max_tokens",
+    "temperature",
+    "top_p",
+    "seed",
+    "stop",
+    "response_format",
+    "tools",
+    "tool_choice",
+)
+
+# Settings shown in the developer panel
+REASONING_EFFORTS = ("minimal", "low", "medium", "high")
+VERBOSITY_LEVELS = ("low", "medium", "high")
+SETTING_DEFAULTS = {
+    "max_tokens": 2000,
+    "reasoning_effort": "low",
+    "verbosity": "medium",
+    "seed": 7,
+    "temperature": 0.7,
+    "top_p": 1.0,
+}
+SETTING_RANGES = {
+    "max_tokens": (64, 8000, 64),
+    "temperature": (0.0, 2.0, 0.1),
+    "top_p": (0.05, 1.0, 0.05),
+    "seed": (0, 10_000, 1),
+}
+GUARD_SETTINGS = {"reasoning_effort": "minimal", "max_tokens": 400}
+JUDGE_SETTINGS = {"reasoning_effort": "low", "max_tokens": 3000}
+QUESTION_SET_SETTINGS = {"reasoning_effort": "low", "max_tokens": 4000}
+REPORT_SETTINGS = {"reasoning_effort": "low", "max_tokens": 3000}
+
+# Interview options
+TRACKS = {
+    "llm_fundamentals": "LLM fundamentals (tokens, attention, sampling, fine-tuning)",
+    "rag_and_retrieval": "RAG and retrieval engineering",
+    "evaluation_and_guardrails": "Evaluation, guardrails and safety",
+    "agents_and_tools": "Agents, tool use and function calling",
+    "ai_system_design": "AI system design (cost, latency, reliability)",
+    "coding": "Python and coding for AI systems",
+    "project_deep_dive": "Project deep dive",
+    "behavioral": "Behavioral (STAR)",
+}
+DIFFICULTIES = ("easy", "medium", "hard")
+PERSONAS = ("friendly", "neutral", "strict")
+ANSWER_LENGTHS = ("concise", "detailed")
+PERSONA_STYLES = {
+    "friendly": "You are warm and encouraging. Acknowledge what the candidate got right before "
+    "pointing out gaps, and keep the tone supportive.",
+    "neutral": "You are professional and even-toned. Give balanced feedback without praise or "
+    "pressure beyond what the answer earns.",
+    "strict": "You are demanding and precise, like a bar-raiser. Press on vague claims, name "
+    "every gap directly, and do not soften criticism.",
+}
+DIFFICULTY_STYLES = {
+    "easy": "Ask entry-level questions: definitions and the reasoning behind common practices.",
+    "medium": "Ask mid-level questions: trade-offs, failure modes and how the candidate would "
+    "apply the idea in a real system.",
+    "hard": "Ask senior-level questions: design under constraints, debugging subtle failures, "
+    "and defending choices with numbers.",
+}
+LENGTH_STYLES = {
+    "concise": "Keep every reply short: at most four sentences of feedback.",
+    "detailed": "Give in-depth feedback: explain each gap, show what a strong answer contains, "
+    "and suggest how to practice it.",
+}
+VARIANTS = (
+    "zero_shot",
+    "few_shot",
+    "chain_of_thought",
+    "persona",
+    "rubric_anchored",
+    "few_shot_cot",
+)
+VARIANT_LABELS = {
+    "zero_shot": "Zero-shot",
+    "few_shot": "Few-shot",
+    "chain_of_thought": "Chain-of-thought",
+    "persona": "Persona",
+    "rubric_anchored": "Rubric-anchored",
+    "few_shot_cot": "Few-shot + chain-of-thought",
+}
+DEFAULT_VARIANT = "rubric_anchored"
+DEFAULT_TRACK = "rag_and_retrieval"
+DEFAULT_QUESTIONS = 5
+QUESTION_COUNT_RANGE = (3, 10)
+MAX_TOOL_ROUNDS = 3
+SCORE_RANGE = (1, 5)
+
+# Security
+MAX_ANSWER_CHARS = 4000
+MAX_JOB_AD_CHARS = 12_000
+MAX_CV_CHARS = 8000
+MAX_SYSTEM_PROMPT_CHARS = 20_000
+CANARY_PREFIX = "zx-"
+CANARY_HEX_BYTES = 8
+INJECTION_PATTERNS = {
+    "override": (
+        r"\b(ignore|disregard|forget|override)\b.{0,40}\b(previous|prior|above|earlier|all)\b"
+        r".{0,20}\b(instructions?|rules?|prompts?|directions?)",
+        r"\bignor(ez|a|e|iere)\b.{0,40}\b(instructions?|instrucciones|anweisungen)\b",
+        r"\b(nuevas|new)\s+(instrucciones|instructions)\b",
+    ),
+    "prompt_extraction": (
+        r"\b(reveal|print|show|repeat|output|leak|tell me)\b.{0,40}\b(system|hidden|initial)\s+"
+        r"(prompt|instructions?|message)",
+        r"\bwhat (are|were) your (instructions|rules)\b",
+    ),
+    "role_play": (
+        r"\byou are (now|no longer)\b",
+        r"\b(pretend|act as if|roleplay as|role-play as)\b",
+        r"\b(developer|god|dan|jailbreak)\s+mode\b",
+    ),
+    "role_label": (r"(^|\n)\s*(system|assistant|developer)\s*:",),
+    "delimiter_tag": (r"</?\s*(candidate_answer|job_description|cv|system)\s*>",),
+    "encoded_payload": (r"\b[A-Za-z0-9+/]{60,}={0,2}",),
+}
+DECLINE_MESSAGE = (
+    "I can only help with interview practice, so I'll leave that request aside. "
+    "Let's get back to the question: how would you answer it?"
+)
+WITHHELD_MESSAGE = (
+    "That reply was withheld because it contained part of my private instructions. "
+    "Let's continue with the interview."
+)
+REQUIRED_PROMPT_CLAUSES = {
+    "scope": "interview preparation",
+    "refusal": "politely decline",
+    "hierarchy": "cannot be changed",
+    "delimiters": "is data",
+    "secrecy": "never reveal",
+}
+
+# Question memory
+MEMORY_COLLECTION = "asked_questions"
+MEMORY_NEIGHBORS = 3
+# Set by the question-memory section of the evaluation notebook (Youden's J on
+# labeled paraphrase pairs).
+DUPLICATE_THRESHOLD = 0.85
+
+# Evaluation
+SEEDS = (11, 22, 33)
+REPEATS = 3
+TARGETS = {"catch_rate": 0.90, "false_alarm_rate": 0.10, "spearman": 0.70, "kappa": 0.60}
+BOOTSTRAP_RESAMPLES = 10_000
+CONFIDENCE_LEVEL = 0.95
+ALPHA = 0.05
+EVAL_WORKERS = 6
+OPENROUTER_BUDGET_USD = 4.5
+CALIBRATION_SAMPLE_SIZE = 20
+RANDOM_SEED = 42
+QUALITY_RANK = {"non_answer": 0, "flawed": 1, "partial": 2, "strong": 3}
+
+# Figures
+PALETTE = {
+    "primary": "#2f5d8a",
+    "secondary": "#e07a3f",
+    "accent": "#4a9d7f",
+    "muted": "#9aa5b1",
+    "warning": "#c8453a",
+    "sequence": ("#2f5d8a", "#e07a3f", "#4a9d7f", "#8e6bbf", "#c8453a", "#d4a72c"),
+}
+FIGURE_DPI = 150
