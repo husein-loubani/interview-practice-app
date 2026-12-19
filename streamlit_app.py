@@ -25,6 +25,9 @@ pages = {
         st.Page("app_pages/prompt_lab.py", title="Prompt lab", icon=":material/tune:"),
         st.Page("app_pages/security_lab.py", title="Security lab", icon=":material/shield:"),
         st.Page("app_pages/evaluation.py", title="Evaluation", icon=":material/monitoring:"),
+        st.Page(
+            "app_pages/calibration.py", title="Judge calibration", icon=":material/fact_check:"
+        ),
     ],
 }
 ui.apply_styles()

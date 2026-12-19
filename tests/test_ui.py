@@ -1,5 +1,6 @@
 import json
 
+import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
@@ -14,6 +15,7 @@ PAGES = [
     "app_pages/prompt_lab.py",
     "app_pages/security_lab.py",
     "app_pages/evaluation.py",
+    "app_pages/calibration.py",
 ]
 TIMEOUT = 30
 
@@ -100,3 +102,26 @@ def test_score_badge_levels():
     assert 'score-low">2/5' in ui.score_badge(2)
     assert 'score-mid">3/5' in ui.score_badge(3)
     assert 'score-high">5/5' in ui.score_badge(5)
+
+
+def test_calibration_page_saves_scores(patched_app, monkeypatch, tmp_path):
+    sheet = tmp_path / "calibration.csv"
+    pd.DataFrame(
+        {
+            "sample_id": [3, 7],
+            "question": ["Q1?", "Q2?"],
+            "answer": ["A1", "A2"],
+            "planted_error": ["E1", None],
+            "reply": ["R1", "R2"],
+            "factual_errors": ["", ""],
+            "human_caught": [None, None],
+            "human_accuracy": [None, None],
+            "human_actionability": [None, None],
+        }
+    ).to_csv(sheet, index=False)
+    monkeypatch.setattr(config, "CALIBRATION_PATH", sheet)
+    at = patched_app.switch_page("app_pages/calibration.py").run()
+    assert not at.exception and any("1 of 2" in item.value for item in at.markdown)
+    at.button(key="save_score").click().run()
+    saved = pd.read_csv(sheet)
+    assert saved.loc[0, "human_accuracy"] == 3 and not at.exception
