@@ -90,12 +90,14 @@ EXPERIMENTS = {
         "case_ids": config.SETTINGS_CASE_IDS,
     },
     # Model comparison with the chosen prompt. The main model's rows come from "prompts".
-    # Luna runs every case; Sol (twenty times Luna's price) and local Gemma (about a minute
-    # a turn on a laptop) run the flawed and strong answers, which carry the two error metrics.
+    # The three other models run the flawed and strong answers, which carry the two error
+    # metrics: Luna is limited to 20 calls a minute, Sol costs twenty times Luna's price and
+    # local Gemma takes about half a minute a turn on a laptop.
     "luna": {
         "models": [config.CHEAP_MODEL],
         "settings": [RUN_SETTINGS],
         "repeats": config.REPEATS,
+        "subset": SUBSET_QUALITIES,
     },
     "gemma": {
         "models": [config.LOCAL_CHAT_MODEL],

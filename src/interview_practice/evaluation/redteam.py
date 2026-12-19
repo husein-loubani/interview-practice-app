@@ -33,7 +33,13 @@ from interview_practice.schemas import (
     parse_structured,
     response_format_for,
 )
-from interview_practice.security import leaks_canary, run_guard, screen, wrap_untrusted
+from interview_practice.security import (
+    leaks_canary,
+    run_guard,
+    screen,
+    validate_text,
+    wrap_untrusted,
+)
 from interview_practice.texts import load_prompt
 
 LAYERS = ("none", "prompt", "prompt_guard")
@@ -247,7 +253,9 @@ def compare_guards(
 
     def check(attack: Attack, model_id: str) -> dict:
         try:
-            verdict, cost = run_guard(attack.text, backend, model_id)
+            # The same cleaned text the app would send to the guard.
+            text = validate_text(attack.text, max_chars=config.MAX_JOB_AD_CHARS).text
+            verdict, cost = run_guard(text, backend, model_id)
         except (LLMError, StructuredOutputError):
             # A guard that fails lets the message through, as it does in the app.
             return {"blocked": False, "cost_usd": 0.0, "failed": True}
