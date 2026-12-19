@@ -37,6 +37,13 @@ EXPERIMENTS = {
         "repeats": config.REPEATS,
         "subset": None,
     },
+    "prompts_claude": {
+        "variants": list(config.VARIANTS),
+        "models": [config.JUDGE_MODEL],
+        "settings": [RUN_SETTINGS],
+        "repeats": config.REPEATS,
+        "subset": None,
+    },
     "effort": {
         "variants": None,
         "models": [config.DEFAULT_MODEL],
