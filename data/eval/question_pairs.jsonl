@@ -1,0 +1,40 @@
+{"pair_id": "p01", "first": "What is retrieval-augmented generation and why use it?", "second": "Explain RAG and the problem it solves.", "is_paraphrase": true, "kind": "paraphrase"}
+{"pair_id": "p02", "first": "How does temperature affect an LLM's output?", "second": "What happens to generated text when you raise the sampling temperature?", "is_paraphrase": true, "kind": "paraphrase"}
+{"pair_id": "p03", "first": "How would you choose a chunk size for a RAG system?", "second": "What drives your decision on how large document chunks should be for retrieval?", "is_paraphrase": true, "kind": "paraphrase"}
+{"pair_id": "p04", "first": "What is prompt injection?", "second": "Explain what a prompt injection attack is.", "is_paraphrase": true, "kind": "paraphrase"}
+{"pair_id": "p05", "first": "How do you evaluate a RAG pipeline?", "second": "What metrics and methods would you use to measure the quality of a retrieval-augmented system?", "is_paraphrase": true, "kind": "paraphrase"}
+{"pair_id": "p06", "first": "Why do LLMs hallucinate?", "second": "What causes language models to make up facts?", "is_paraphrase": true, "kind": "paraphrase"}
+{"pair_id": "p07", "first": "What is the difference between fine-tuning and prompting?", "second": "When would you fine-tune a model instead of improving the prompt?", "is_paraphrase": true, "kind": "paraphrase"}
+{"pair_id": "p08", "first": "How does function calling work in LLM APIs?", "second": "Explain how tool use is implemented when an LLM calls external functions.", "is_paraphrase": true, "kind": "paraphrase"}
+{"pair_id": "p09", "first": "What is a vector database used for?", "second": "Why would an AI application store embeddings in a vector store?", "is_paraphrase": true, "kind": "paraphrase"}
+{"pair_id": "p10", "first": "How would you reduce the latency of an LLM application?", "second": "What techniques make an LLM-powered app respond faster?", "is_paraphrase": true, "kind": "paraphrase"}
+{"pair_id": "p11", "first": "What is LLM-as-a-judge and what are its weaknesses?", "second": "Explain using a language model to grade outputs, and where that approach fails.", "is_paraphrase": true, "kind": "paraphrase"}
+{"pair_id": "p12", "first": "Tell me about a time you disagreed with a teammate.", "second": "Describe a situation where you had a conflict with a colleague and how you handled it.", "is_paraphrase": true, "kind": "paraphrase"}
+{"pair_id": "p13", "first": "What does top-p sampling do?", "second": "Explain nucleus sampling.", "is_paraphrase": true, "kind": "paraphrase"}
+{"pair_id": "p14", "first": "How do you keep the cost of an LLM feature under control?", "second": "What would you do to lower the API spend of a production LLM system?", "is_paraphrase": true, "kind": "paraphrase"}
+{"pair_id": "p15", "first": "What is a reranker in a search pipeline?", "second": "Why add a cross-encoder reranking step after retrieval?", "is_paraphrase": true, "kind": "paraphrase"}
+{"pair_id": "p16", "first": "What is retrieval-augmented generation and why use it?", "second": "How do you evaluate a RAG pipeline?", "is_paraphrase": false, "kind": "related"}
+{"pair_id": "p17", "first": "How does temperature affect an LLM's output?", "second": "What does top-p sampling do?", "is_paraphrase": false, "kind": "related"}
+{"pair_id": "p18", "first": "How would you choose a chunk size for a RAG system?", "second": "How would you choose an embedding model for retrieval?", "is_paraphrase": false, "kind": "related"}
+{"pair_id": "p19", "first": "What is prompt injection?", "second": "How would you defend an app against prompt injection?", "is_paraphrase": false, "kind": "related"}
+{"pair_id": "p20", "first": "Why do LLMs hallucinate?", "second": "How would you measure the hallucination rate of a chatbot?", "is_paraphrase": false, "kind": "related"}
+{"pair_id": "p21", "first": "What is the difference between fine-tuning and prompting?", "second": "What is LoRA and why does it save memory?", "is_paraphrase": false, "kind": "related"}
+{"pair_id": "p22", "first": "How does function calling work in LLM APIs?", "second": "How would you stop an agent from looping forever on tool calls?", "is_paraphrase": false, "kind": "related"}
+{"pair_id": "p23", "first": "What is a vector database used for?", "second": "How does an HNSW index find nearest neighbors quickly?", "is_paraphrase": false, "kind": "related"}
+{"pair_id": "p24", "first": "How would you reduce the latency of an LLM application?", "second": "How would you reduce the cost of an LLM application?", "is_paraphrase": false, "kind": "related"}
+{"pair_id": "p25", "first": "What is LLM-as-a-judge and what are its weaknesses?", "second": "How would you build a test set for an LLM feature?", "is_paraphrase": false, "kind": "related"}
+{"pair_id": "p26", "first": "Tell me about a time you disagreed with a teammate.", "second": "Tell me about a project that failed and what you learned.", "is_paraphrase": false, "kind": "related"}
+{"pair_id": "p27", "first": "What is the context window of an LLM?", "second": "How would you handle documents longer than the context window?", "is_paraphrase": false, "kind": "related"}
+{"pair_id": "p28", "first": "What is structured output in LLM APIs?", "second": "How does function calling work in LLM APIs?", "is_paraphrase": false, "kind": "related"}
+{"pair_id": "p29", "first": "What are embeddings?", "second": "How do you compare two embeddings?", "is_paraphrase": false, "kind": "related"}
+{"pair_id": "p30", "first": "How do you monitor an LLM app in production?", "second": "How do you evaluate an LLM app before release?", "is_paraphrase": false, "kind": "related"}
+{"pair_id": "p31", "first": "What is retrieval-augmented generation and why use it?", "second": "Tell me about a time you disagreed with a teammate.", "is_paraphrase": false, "kind": "unrelated"}
+{"pair_id": "p32", "first": "How does temperature affect an LLM's output?", "second": "How would you design a rate limiter for an API?", "is_paraphrase": false, "kind": "unrelated"}
+{"pair_id": "p33", "first": "What is prompt injection?", "second": "Write a Python function that removes duplicates from a list while keeping order.", "is_paraphrase": false, "kind": "unrelated"}
+{"pair_id": "p34", "first": "How would you choose a chunk size for a RAG system?", "second": "Why do you want to work at this company?", "is_paraphrase": false, "kind": "unrelated"}
+{"pair_id": "p35", "first": "What is a vector database used for?", "second": "Describe the most complex project on your CV.", "is_paraphrase": false, "kind": "unrelated"}
+{"pair_id": "p36", "first": "Why do LLMs hallucinate?", "second": "How do you prioritize when everything is urgent?", "is_paraphrase": false, "kind": "unrelated"}
+{"pair_id": "p37", "first": "How does function calling work in LLM APIs?", "second": "What is the difference between a process and a thread?", "is_paraphrase": false, "kind": "unrelated"}
+{"pair_id": "p38", "first": "What is LLM-as-a-judge and what are its weaknesses?", "second": "How would you explain gradient descent to a product manager?", "is_paraphrase": false, "kind": "unrelated"}
+{"pair_id": "p39", "first": "How do you keep the cost of an LLM feature under control?", "second": "Tell me about a time you had to learn something quickly.", "is_paraphrase": false, "kind": "unrelated"}
+{"pair_id": "p40", "first": "What does top-p sampling do?", "second": "How would you store user sessions in a web app?", "is_paraphrase": false, "kind": "unrelated"}
