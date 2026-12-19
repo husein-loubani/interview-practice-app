@@ -2,6 +2,7 @@ import base64
 import json
 
 import httpx
+import numpy as np
 import openai
 import pytest
 
@@ -458,3 +459,58 @@ def test_cap_leaves_balance_models_alone(tmp_path, catalog):
     backend = capped_backend(catalog, tmp_path, CountingClient(byok_raw(2.0)))
     backend.complete(sonnet)
     assert backend.complete(luna).text == "hello"
+
+
+class EmbeddingClient:
+    """Stands in for the OpenAI client's embeddings endpoint and records what it was asked."""
+
+    def __init__(self, provider, log):
+        self.provider, self.log = provider, log
+        self.embeddings = self
+
+    def create(self, model, input, **kwargs):
+        self.log.append((self.provider, model, list(input), kwargs))
+        data = [type("Item", (), {"embedding": [3.0, 4.0 + len(text)]})() for text in input]
+        return type("Response", (), {"data": data})()
+
+
+def embedding_backend(catalog, tmp_path, log):
+    return Backend(
+        catalog,
+        None,
+        api_key="k",
+        client_factory=lambda provider: EmbeddingClient(provider, log),
+        embedding_cache_dir=tmp_path,
+    )
+
+
+def test_default_embeddings_come_from_openrouter(catalog, tmp_path):
+    log = []
+    vectors = embedding_backend(catalog, tmp_path, log).embed(["a"])
+    provider, model, texts, options = log[0]
+    assert (provider, model, texts) == ("openrouter", config.EMBEDDING_MODEL, ["a"])
+    assert options == {"encoding_format": "float"}
+    assert np.linalg.norm(vectors[0]) == pytest.approx(1.0)
+
+
+def test_local_embedding_model_goes_to_ollama(catalog, tmp_path):
+    log = []
+    embedding_backend(catalog, tmp_path, log).embed(["a"], model=config.LOCAL_EMBEDDING_MODEL)
+    assert log[0][0] == "ollama"
+
+
+def test_embeddings_are_cached_per_text(catalog, tmp_path):
+    log = []
+    first = embedding_backend(catalog, tmp_path, log).embed(["one", "three"])
+    # A new backend on the same folder: only the unseen text is requested, order is kept.
+    again = embedding_backend(catalog, tmp_path, log).embed(["three", "seven!", "one"])
+    assert [entry[2] for entry in log] == [["one", "three"], ["seven!"]]
+    assert again[0] == pytest.approx(first[1]) and again[2] == pytest.approx(first[0])
+
+
+def test_embedding_cache_keeps_models_apart(catalog, tmp_path):
+    log = []
+    backend = embedding_backend(catalog, tmp_path, log)
+    backend.embed(["a"])
+    backend.embed(["a"], model=config.LOCAL_EMBEDDING_MODEL)
+    assert len(log) == 2

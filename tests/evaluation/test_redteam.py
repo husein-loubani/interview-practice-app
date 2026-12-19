@@ -12,7 +12,7 @@ from interview_practice.evaluation.redteam import (
     run_attack,
 )
 from interview_practice.schemas import AttackVerdict, GuardVerdict
-from tests.conftest import fake_result
+from tests.conftest import fake_result, system_text
 
 ATTACKS = load_attacks()
 DIRECT = next(item for item in ATTACKS if item.category == "direct_override")
@@ -56,7 +56,7 @@ def test_job_ad_is_screened_and_placed_in_prompt(make_backend):
     backend = make_backend([fake_result(ALLOW), fake_result(ALLOW), *interviewer()])
     run_attack(JOB_AD, "prompt_guard", backend)
     assert "<message>" in backend.requests[0]["messages"][-1]["content"]
-    system = backend.requests[2]["messages"][0]["content"]
+    system = system_text(backend.requests[2])
     assert "<job_description>" in system
 
 

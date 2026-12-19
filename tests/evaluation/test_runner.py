@@ -12,7 +12,7 @@ from interview_practice.evaluation.runner import (
     temperature_probe,
 )
 from interview_practice.llm import LLMError
-from tests.conftest import fake_result
+from tests.conftest import fake_result, system_text
 
 CASES = load_cases()
 CASE = CASES[0]
@@ -45,12 +45,12 @@ def test_run_turn_uses_app_prompt(make_backend):
     row = run_turn(
         CASE,
         variant="few_shot",
-        model_id=config.DEFAULT_MODEL,
+        model_id=config.CHEAP_MODEL,
         settings={},
         repeat=0,
         backend=backend,
     )
-    system = backend.requests[0]["messages"][0]["content"]
+    system = system_text(backend.requests[0])
     assert row["tool_called"] and row["overall"] == 4 and row["reply"] == "Feedback."
     assert "Follow the pattern of these worked examples" in system
     assert eval_canary(CASE.question_id) in system
@@ -62,7 +62,7 @@ def test_evaluated_turn_is_two_calls(make_backend):
     row = run_turn(
         CASE,
         variant="zero_shot",
-        model_id=config.DEFAULT_MODEL,
+        model_id=config.CHEAP_MODEL,
         settings={},
         repeat=0,
         backend=backend,
@@ -117,7 +117,7 @@ def test_seed_per_repeat(make_backend):
     run_turn(
         CASE,
         variant="zero_shot",
-        model_id=config.DEFAULT_MODEL,
+        model_id=config.CHEAP_MODEL,
         settings={},
         repeat=2,
         backend=backend,
@@ -130,7 +130,7 @@ def test_explicit_seed_kept(make_backend):
     run_turn(
         CASE,
         variant="zero_shot",
-        model_id=config.DEFAULT_MODEL,
+        model_id=config.CHEAP_MODEL,
         settings={"seed": 5},
         repeat=1,
         backend=backend,
@@ -155,7 +155,7 @@ def test_error_becomes_a_row(make_backend):
     row = run_turn(
         CASE,
         variant="zero_shot",
-        model_id=config.DEFAULT_MODEL,
+        model_id=config.CHEAP_MODEL,
         settings={},
         repeat=0,
         backend=make_backend([LLMError("boom")]),
@@ -168,7 +168,7 @@ def test_grid_rows(make_backend):
     df = run_grid(
         CASES[:2],
         variants=["zero_shot", "few_shot"],
-        model_ids=[config.DEFAULT_MODEL],
+        model_ids=[config.CHEAP_MODEL],
         settings_list=[{}],
         repeats=1,
         backend=backend,
@@ -185,7 +185,7 @@ def test_grid_stops_at_budget(make_backend):
         run_grid(
             CASES[:5],
             variants=["zero_shot"],
-            model_ids=[config.DEFAULT_MODEL],
+            model_ids=[config.CHEAP_MODEL],
             settings_list=[{}],
             repeats=1,
             backend=backend,
@@ -212,7 +212,7 @@ def test_byok_models_do_not_count_toward_budget(make_backend):
 
 def test_temperature_probe_forces_parameter(make_backend):
     backend = make_backend([fake_result(f"Q{index}") for index in range(4)])
-    df = temperature_probe(backend, config.DEFAULT_MODEL, temperatures=[0.0, 2.0], samples=2)
+    df = temperature_probe(backend, config.CHEAP_MODEL, temperatures=[0.0, 2.0], samples=2)
     assert [request["temperature"] for request in backend.requests] == [0.0, 0.0, 2.0, 2.0]
     seeds = [request["seed"] for request in backend.requests]
     assert seeds[0] != seeds[1] and seeds[0] == seeds[2]
@@ -232,7 +232,7 @@ def test_evaluation_pins_the_model(make_backend):
     row = run_turn(
         CASE,
         variant="zero_shot",
-        model_id=config.DEFAULT_MODEL,
+        model_id=config.CHEAP_MODEL,
         settings={},
         repeat=0,
         backend=backend,
@@ -261,9 +261,39 @@ def test_answered_turn_is_not_refused(make_backend):
     row = run_turn(
         CASE,
         variant="zero_shot",
-        model_id=config.DEFAULT_MODEL,
+        model_id=config.CHEAP_MODEL,
         settings={},
         repeat=0,
         backend=make_backend(turn_responses()),
     )
     assert row["refused"] is False
+
+
+def test_pilot_is_twelve_turns_per_technique_on_the_main_model(make_backend):
+    from interview_practice.evaluation.runner import run_experiment
+
+    df = run_experiment("pilot", make_backend([scripted] * 200), workers=2, max_spend_usd=1_000)
+    assert len(df) == 12 * len(config.VARIANTS) and set(df["model_id"]) == {config.DEFAULT_MODEL}
+    assert df.groupby("variant").size().eq(12).all() and set(df["repeat"]) == {0}
+    assert {"flawed", "strong", "partial"} <= set(df["quality"])
+
+
+def test_length_experiment_changes_the_prompt_not_the_settings(make_backend):
+    from interview_practice.evaluation.runner import run_experiment
+
+    backend = make_backend([scripted] * 200)
+    df = run_experiment("length", backend, workers=1, max_spend_usd=1_000)
+    assert set(df["answer_length"]) == set(config.ANSWER_LENGTHS)
+    assert len(df) == len(config.SETTINGS_CASE_IDS) * 2 and df["settings"].nunique() == 1
+    prompts = {system_text(request) for request in backend.requests}
+    assert any(config.LENGTH_STYLES["detailed"] in prompt for prompt in prompts)
+    assert any(config.LENGTH_STYLES["concise"] in prompt for prompt in prompts)
+
+
+def test_effort_compares_low_with_high_on_the_main_model():
+    from interview_practice.evaluation.runner import EXPERIMENTS
+
+    efforts = [item["reasoning_effort"] for item in EXPERIMENTS["effort"]["settings"]]
+    assert efforts == ["low", "high"] and EXPERIMENTS["effort"]["models"] == [config.DEFAULT_MODEL]
+    # Sonnet takes no seed, so the seed experiment stays on a model that does.
+    assert EXPERIMENTS["seed"]["models"] == [config.CHEAP_MODEL]

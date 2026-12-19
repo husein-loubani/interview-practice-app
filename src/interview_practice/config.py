@@ -14,6 +14,7 @@ PROCESSED_DIR = DATA_DIR / "processed"
 REPORTS_DIR = PROJECT_ROOT / "reports"
 FIGURES_DIR = REPORTS_DIR / "figures"
 RESPONSE_CACHE_DIR = INTERIM_DIR / "responses"
+EMBEDDING_CACHE_DIR = INTERIM_DIR / "embeddings"
 CHROMA_DIR = INTERIM_DIR / "question_memory"
 CATALOG_PATH = INTERIM_DIR / "openrouter_models.json"
 EVAL_CASES_PATH = EVAL_DIR / "cases.jsonl"
@@ -42,21 +43,31 @@ OPENROUTER_REQUESTS_PER_MINUTE = 18
 RATE_WINDOW_S = 60.0
 
 # Models
-DEFAULT_MODEL = "openai/gpt-6-luna"
+# The interviewer: the brief's higher-capability option. In the first runs it scored strong
+# answers 4.0 to 4.4 where Luna gave 4.9 to 5.0, which leaves a candidate more to work on.
+DEFAULT_MODEL = "anthropic/claude-sonnet-5.5"
+CHEAP_MODEL = "openai/gpt-6-luna"
 OPENROUTER_CHAT_MODELS = (
-    "openai/gpt-6-luna",
     "anthropic/claude-sonnet-5.5",
+    "openai/gpt-6-luna",
     "openai/gpt-6.1-sol",
 )
 LOCAL_CHAT_MODEL = "gemma4:latest"
-EMBEDDING_MODEL = "qwen3-embedding:0.6b"
-# The larger sibling the question-memory section compares against.
-LARGER_EMBEDDING_MODEL = "qwen3-embedding:4b"
+# The brief's recommended embedding model, through OpenRouter. An id with a slash is an
+# OpenRouter model; one without is served by the local Ollama.
+EMBEDDING_MODEL = "qwen/qwen3-embedding-8b"
+# The small local sibling the question-memory section compares against.
+LOCAL_EMBEDDING_MODEL = "qwen3-embedding:0.6b"
 IMAGE_MODEL = "google/gemini-3.1-flash-image"
-GUARD_MODEL = DEFAULT_MODEL
-JUDGE_MODEL = "anthropic/claude-sonnet-5.5"
+# The misuse check runs on every message and answers yes or no, so it gets the cheapest
+# model at minimal reasoning. It also comes from another provider than the interviewer,
+# so one injection is less likely to fool both.
+GUARD_MODEL = CHEAP_MODEL
+# The first judge is from another family than the model it grades (self-preference); the
+# second judge is the graded model's own family, used to measure that preference.
+JUDGE_MODEL = CHEAP_MODEL
 SECOND_JUDGE_MODEL = DEFAULT_MODEL
-CRITIQUE_MODEL = JUDGE_MODEL
+CRITIQUE_MODEL = DEFAULT_MODEL
 MODEL_LABELS = {
     "openai/gpt-6-luna": "GPT-6 Luna (OpenAI, fast and cheap)",
     "anthropic/claude-sonnet-5.5": "Claude Sonnet 5.5 (Anthropic)",
@@ -67,7 +78,10 @@ MODEL_LABELS = {
 # Own improvement from the OpenRouter docs: route only to providers that do not
 # store or train on prompts, and fail over to a second model on provider errors.
 PROVIDER_PREFERENCES = {"data_collection": "deny"}
-FALLBACK_MODELS = {"openai/gpt-6-luna": ("openai/gpt-6.1-sol",)}
+FALLBACK_MODELS = {
+    "anthropic/claude-sonnet-5.5": ("openai/gpt-6-luna",),
+    "openai/gpt-6-luna": ("openai/gpt-6.1-sol",),
+}
 # A provider safety classifier can decline a request: the call succeeds (HTTP 200) with
 # this finish reason (Anthropic's stop_reason "refusal") and no usable content. Retrying
 # the same model usually fails again, so the app retries once on a model from another
@@ -237,7 +251,9 @@ REQUIRED_PROMPT_CLAUSES = {
 }
 
 # Question memory
-MEMORY_COLLECTION = "asked_questions"
+# Vectors from different embedding models cannot share a collection (other dimensions,
+# other similarity scale), so the name carries the model.
+MEMORY_COLLECTION = "asked_questions_qwen3_8b"
 MEMORY_NEIGHBORS = 3
 # A false flag costs one regenerated question; a missed repeat wastes a practice
 # question. Up to 20% of different-question pairs may be flagged, and the
@@ -271,6 +287,17 @@ BYOK_BUDGET_SINCE = datetime(2026, 12, 19, 21, 30, tzinfo=timezone.utc).timestam
 # The question every evaluated turn has next in its plan. With a question still to come the
 # model gives feedback and moves on, as in a real interview, instead of ending the session
 # with a third call.
+# The pilot before a paid run: four questions at three quality levels, once per technique.
+PILOT_CASE_IDS = tuple(
+    f"q{number:02d}_{quality}"
+    for number in range(1, 5)
+    for quality in ("flawed", "strong", "partial")
+)
+# The small settings experiments (max tokens, answer length, seed) use ten cases.
+SETTINGS_CASE_IDS = tuple(
+    f"q{number:02d}_{quality}" for number in range(1, 6) for quality in ("flawed", "strong")
+)
+EVAL_ANSWER_LENGTH = "concise"
 EVAL_NEXT_QUESTION = "Which metric would you watch first after shipping this, and why?"
 EVAL_NEXT_KEY_POINTS = ("a metric tied to the user's goal", "how it would be measured")
 CRITIQUE_SETTINGS = {"reasoning_effort": "medium", "max_tokens": 8000}

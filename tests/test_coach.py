@@ -5,7 +5,7 @@ import pytest
 from interview_practice import config
 from interview_practice.coach import polish_pitch, star_critique
 from interview_practice.schemas import PitchPolish, StarCritique
-from tests.conftest import fake_result
+from tests.conftest import fake_result, system_text
 
 CRITIQUE = {
     "beats": [
@@ -34,7 +34,7 @@ def test_star_critique_request_and_result(make_backend):
     assert request["response_format"]["json_schema"]["name"] == "star_critique"
     user = request["messages"][-1]["content"]
     assert "<candidate_answer>" in user and user.count("</candidate_answer>") == 1
-    assert "politely decline" in request["messages"][0]["content"]
+    assert "politely decline" in system_text(request)
 
 
 def test_polish_pitch(make_backend):

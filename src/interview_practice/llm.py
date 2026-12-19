@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import hashlib
 import json
 import os
 import threading
@@ -19,6 +20,7 @@ import time
 from collections import deque
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -304,11 +306,13 @@ class Backend:
         *,
         client_factory: Callable[[str], Any] | None = None,
         byok_budget_usd: float | None = config.BYOK_BUDGET_USD,
+        embedding_cache_dir: Path | None = None,
     ) -> None:
         self.catalog = catalog
         self.cache = cache
         self.api_key = api_key
         self.byok_budget_usd = byok_budget_usd
+        self.embedding_cache_dir = embedding_cache_dir
         self._byok_spent: float | None = None
         self._spend_lock = threading.Lock()
         self._client_factory = client_factory or self._make_client
@@ -421,15 +425,39 @@ class Backend:
                 self._byok_spent += result.cost_usd
         return result
 
-    def embed(self, texts: list[str], model: str = config.EMBEDDING_MODEL) -> np.ndarray:
-        """Unit-length embeddings from a local Qwen3 embedding model."""
-        client = self._client("ollama")
+    def _embedding_path(self, model: str, text: str) -> Path | None:
+        if self.embedding_cache_dir is None:
+            return None
+        digest = hashlib.sha256(f"{model}\n{text}".encode()).hexdigest()
+        return Path(self.embedding_cache_dir) / digest[:2] / f"{digest}.npy"
+
+    def _request_embeddings(self, texts: list[str], model: str) -> np.ndarray:
+        hosted = "/" in model
+        client = self._client("openrouter" if hosted else "ollama")
+        # The SDK asks for base64 by default; OpenRouter is asked for plain floats.
+        options = {"encoding_format": "float"} if hosted else {}
         try:
-            response = client.embeddings.create(model=model, input=texts)
+            response = client.embeddings.create(model=model, input=texts, **options)
         except (openai.APIConnectionError, openai.APIStatusError) as error:
-            raise LLMError("The local embedding model is unavailable.") from error
-        vectors = np.array([item.embedding for item in response.data], dtype=float)
-        return vectors / np.linalg.norm(vectors, axis=1, keepdims=True)
+            raise LLMError(f"The embedding model {model} is unavailable.") from error
+        return np.array([item.embedding for item in response.data], dtype=float)
+
+    def embed(self, texts: list[str], model: str = config.EMBEDDING_MODEL) -> np.ndarray:
+        """Unit-length embeddings; each text is stored on disk under the model and the text."""
+        paths = [self._embedding_path(model, text) for text in texts]
+        vectors: list[np.ndarray | None] = [
+            np.load(path) if path is not None and path.exists() else None for path in paths
+        ]
+        missing = [index for index, vector in enumerate(vectors) if vector is None]
+        if missing:
+            fresh = self._request_embeddings([texts[index] for index in missing], model)
+            for index, vector in zip(missing, fresh, strict=True):
+                vectors[index] = vector
+                if paths[index] is not None:
+                    paths[index].parent.mkdir(parents=True, exist_ok=True)
+                    np.save(paths[index], vector)
+        stacked = np.vstack(vectors)
+        return stacked / np.linalg.norm(stacked, axis=1, keepdims=True)
 
 
 def without_reasoning(messages: list[dict]) -> list[dict]:
@@ -502,5 +530,8 @@ def get_backend() -> Backend:
     for model in chat_models(catalog, local_models()):
         catalog.setdefault(model.id, model)
     return Backend(
-        catalog, ResponseCache(config.RESPONSE_CACHE_DIR), os.environ.get(config.OPENROUTER_KEY_ENV)
+        catalog,
+        ResponseCache(config.RESPONSE_CACHE_DIR),
+        os.environ.get(config.OPENROUTER_KEY_ENV),
+        embedding_cache_dir=config.EMBEDDING_CACHE_DIR,
     )

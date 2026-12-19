@@ -86,6 +86,12 @@ def fake_result(
     )
 
 
+def system_text(request: dict) -> str:
+    """The system prompt of a request, whether sent as a string or as a cached text block."""
+    content = request["messages"][0]["content"]
+    return content if isinstance(content, str) else "".join(block["text"] for block in content)
+
+
 class FakeBackend:
     """Returns scripted results in order and records every request it receives."""
 

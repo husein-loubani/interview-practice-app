@@ -2,7 +2,7 @@
 A persistent memory of asked questions, so a new interview avoids paraphrased repeats.
 
 Exact string matching misses "Explain RAG" against "What is retrieval-augmented
-generation?", so each question is embedded with the local Qwen3 embedding model
+generation?", so each question is embedded with the Qwen3 embedding model
 and stored in a Chroma collection with cosine distance. A new question whose
 nearest stored neighbor is more similar than the threshold counts as a repeat.
 """

@@ -63,12 +63,12 @@ def next_question(case: EvalCase) -> InterviewQuestion:
     )
 
 
-def context_for(case: EvalCase) -> InterviewContext:
+def context_for(case: EvalCase, answer_length: str = config.EVAL_ANSWER_LENGTH) -> InterviewContext:
     """The setup every evaluated turn shares: neutral tone and concise feedback."""
     return InterviewContext(
         track=case.track,
         difficulty=case.difficulty,
         persona="neutral",
-        answer_length="concise",
+        answer_length=answer_length,
         num_questions=2,
     )

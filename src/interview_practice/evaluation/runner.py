@@ -43,62 +43,59 @@ from interview_practice.schemas import StructuredOutputError
 
 SUBSET_QUALITIES = ("flawed", "strong")
 RUN_SETTINGS = {"reasoning_effort": "low", "max_tokens": 2000}
+# Each experiment: which prompt variants (None = the chosen one), models, settings, repeats
+# and cases (`subset` filters by answer quality, `case_ids` names the cases). The settings
+# sweeps are small on purpose: the main model costs twenty times what Luna does.
 EXPERIMENTS = {
+    "pilot": {
+        "variants": list(config.VARIANTS),
+        "models": [config.DEFAULT_MODEL],
+        "settings": [RUN_SETTINGS],
+        "repeats": 1,
+        "case_ids": config.PILOT_CASE_IDS,
+    },
     "prompts": {
         "variants": list(config.VARIANTS),
         "models": [config.DEFAULT_MODEL],
         "settings": [RUN_SETTINGS],
         "repeats": config.REPEATS,
-        "subset": None,
-    },
-    "prompts_claude": {
-        "variants": list(config.VARIANTS),
-        "models": [config.JUDGE_MODEL],
-        "settings": [RUN_SETTINGS],
-        "repeats": config.REPEATS,
-        "subset": None,
     },
     "effort": {
-        "variants": None,
         "models": [config.DEFAULT_MODEL],
         "settings": [
-            {"reasoning_effort": effort, "max_tokens": 2000} for effort in config.REASONING_EFFORTS
+            {"reasoning_effort": effort, "max_tokens": 2000} for effort in ("low", "high")
         ],
         "repeats": config.REPEATS,
         "subset": SUBSET_QUALITIES,
     },
-    "verbosity": {
-        "variants": None,
-        "models": [config.DEFAULT_MODEL],
-        "settings": [{**RUN_SETTINGS, "verbosity": level} for level in config.VERBOSITY_LEVELS],
-        "repeats": config.REPEATS,
-        "subset": SUBSET_QUALITIES,
-    },
     "max_tokens": {
-        "variants": None,
         "models": [config.DEFAULT_MODEL],
         "settings": [
             {"reasoning_effort": "medium", "max_tokens": limit} for limit in (256, 1024, 4000)
         ],
         "repeats": 1,
-        "subset": None,
+        "case_ids": config.SETTINGS_CASE_IDS,
+    },
+    "length": {
+        "models": [config.DEFAULT_MODEL],
+        "settings": [RUN_SETTINGS],
+        "repeats": 1,
+        "case_ids": config.SETTINGS_CASE_IDS,
+        "answer_lengths": config.ANSWER_LENGTHS,
     },
     "seed": {
-        "variants": None,
-        "models": [config.DEFAULT_MODEL],
+        "models": [config.CHEAP_MODEL],
         "settings": [{**RUN_SETTINGS, "seed": config.PROBE_SEED}],
         "repeats": 2,
-        "subset": None,
+        "case_ids": config.SETTINGS_CASE_IDS,
     },
+    # The main model's rows for this comparison come from "prompts".
     "models": {
-        "variants": None,
-        "models": [config.DEFAULT_MODEL, "anthropic/claude-sonnet-5.5", config.LOCAL_CHAT_MODEL],
+        "models": [config.CHEAP_MODEL, config.LOCAL_CHAT_MODEL],
         "settings": [RUN_SETTINGS],
         "repeats": config.REPEATS,
-        "subset": None,
     },
     "sol": {
-        "variants": None,
         "models": ["openai/gpt-6.1-sol"],
         "settings": [RUN_SETTINGS],
         "repeats": config.REPEATS,
@@ -127,7 +124,14 @@ def _settings_label(settings: dict) -> str:
 
 
 def run_turn(
-    case: EvalCase, *, variant: str, model_id: str, settings: dict, repeat: int, backend: Backend
+    case: EvalCase,
+    *,
+    variant: str,
+    model_id: str,
+    settings: dict,
+    repeat: int,
+    backend: Backend,
+    answer_length: str = config.EVAL_ANSWER_LENGTH,
 ) -> dict:
     """One evaluated feedback turn, as a flat record."""
     model = backend.model(model_id)
@@ -141,6 +145,7 @@ def run_turn(
         "variant": variant,
         "model_id": model_id,
         "settings": _settings_label(settings),
+        "answer_length": answer_length,
         "repeat": repeat,
         "reply": None,
         "assessment": None,
@@ -160,7 +165,7 @@ def run_turn(
     }
     session = single_turn_session(
         case_question(case),
-        context_for(case),
+        context_for(case, answer_length),
         variant=variant,
         model_id=model_id,
         settings=sent,
@@ -222,9 +227,10 @@ def run_grid(
     backend: Backend,
     max_spend_usd: float = config.OPENROUTER_BUDGET_USD,
     workers: int = config.EVAL_WORKERS,
+    answer_lengths: Sequence[str] = (config.EVAL_ANSWER_LENGTH,),
 ) -> pd.DataFrame:
-    """Every case x variant x model x settings x repeat; local models run one at a time."""
-    jobs = list(product(model_ids, variants, settings_list, range(repeats), cases))
+    """Every case x variant x model x settings x length x repeat; local models run singly."""
+    jobs = list(product(model_ids, variants, settings_list, answer_lengths, range(repeats), cases))
     rows: list[dict] = []
     spent = 0.0
     for model_id in model_ids:
@@ -240,8 +246,9 @@ def run_grid(
                     settings=settings,
                     repeat=repeat,
                     backend=backend,
+                    answer_length=answer_length,
                 )
-                for model_id, variant, settings, repeat, case in model_jobs
+                for model_id, variant, settings, answer_length, repeat, case in model_jobs
             ]
             for future in as_completed(futures):
                 try:
@@ -261,8 +268,14 @@ def run_grid(
 
 
 def experiment_cases(name: str, cases: Sequence[EvalCase]) -> list[EvalCase]:
-    subset = EXPERIMENTS[name]["subset"]
-    return [case for case in cases if subset is None or case.quality in subset]
+    spec = EXPERIMENTS[name]
+    subset, case_ids = spec.get("subset"), spec.get("case_ids")
+    return [
+        case
+        for case in cases
+        if (subset is None or case.quality in subset)
+        and (case_ids is None or case.case_id in case_ids)
+    ]
 
 
 def run_experiment(
@@ -276,13 +289,14 @@ def run_experiment(
     spec = EXPERIMENTS[name]
     return run_grid(
         experiment_cases(name, load_cases()),
-        variants=spec["variants"] or [variant],
+        variants=spec.get("variants") or [variant],
         model_ids=spec["models"],
         settings_list=spec["settings"],
         repeats=spec["repeats"],
         backend=backend,
         max_spend_usd=max_spend_usd,
         workers=workers,
+        answer_lengths=spec.get("answer_lengths", (config.EVAL_ANSWER_LENGTH,)),
     )
 
 

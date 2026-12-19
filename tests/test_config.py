@@ -31,3 +31,24 @@ def test_paths_inside_project():
 
 def test_seeds_cover_repeats():
     assert len(config.SEEDS) == config.REPEATS
+
+
+def test_main_model_is_the_higher_capability_option():
+    assert config.DEFAULT_MODEL == "anthropic/claude-sonnet-5.5"
+
+
+def test_guard_and_first_judge_come_from_another_provider():
+    family = config.DEFAULT_MODEL.split("/")[0]
+    assert config.GUARD_MODEL.split("/")[0] != family
+    assert config.SECOND_JUDGE_MODEL.split("/")[0] == family
+
+
+def test_embedding_model_is_the_briefs_recommended_default():
+    assert config.EMBEDDING_MODEL == "qwen/qwen3-embedding-8b"
+    # Vectors from different models cannot share a collection, so its name carries the model.
+    assert "8b" in config.MEMORY_COLLECTION
+
+
+def test_every_openrouter_chat_model_has_a_failover():
+    assert config.FALLBACK_MODELS[config.DEFAULT_MODEL] == ("openai/gpt-6-luna",)
+    assert config.REFUSAL_FALLBACKS[config.DEFAULT_MODEL] in config.OPENROUTER_CHAT_MODELS
