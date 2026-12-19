@@ -160,10 +160,12 @@ def test_byok_models_do_not_count_toward_budget(make_backend):
 
 
 def test_temperature_probe_forces_parameter(make_backend):
-    backend = make_backend([fake_result("Q one"), fake_result("Q two")])
-    df = temperature_probe(backend, config.DEFAULT_MODEL, temperatures=[0.0, 2.0], samples=1)
-    assert [request["temperature"] for request in backend.requests] == [0.0, 2.0]
-    assert list(df["text"]) == ["Q one", "Q two"]
+    backend = make_backend([fake_result(f"Q{index}") for index in range(4)])
+    df = temperature_probe(backend, config.DEFAULT_MODEL, temperatures=[0.0, 2.0], samples=2)
+    assert [request["temperature"] for request in backend.requests] == [0.0, 0.0, 2.0, 2.0]
+    seeds = [request["seed"] for request in backend.requests]
+    assert seeds[0] != seeds[1] and seeds[0] == seeds[2]
+    assert list(df["text"]) == ["Q0", "Q1", "Q2", "Q3"]
 
 
 def test_run_experiment_passes_workers(make_backend):

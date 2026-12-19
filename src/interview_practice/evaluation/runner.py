@@ -260,7 +260,9 @@ def temperature_probe(
             )
             body["temperature"] = temperature
             if "seed" in model.supported_parameters:
-                body["seed"] = config.PROBE_SEED
+                # One seed per sample, reused across temperatures: samples differ only by
+                # sampling, and the same sample at two temperatures differs only by temperature.
+                body["seed"] = config.PROBE_SEED + sample
             result = backend.complete(body, repeat=sample)
             rows.append(
                 {

@@ -175,3 +175,12 @@ def test_redteam_summary():
 def test_save_tables(tmp_path):
     paths = save_tables({"one": pd.DataFrame({"a": [1]})}, directory=tmp_path)
     assert paths[0].name == "one.csv" and paths[0].exists()
+
+
+def test_same_seed_identical_share():
+    from interview_practice.evaluation.analysis import same_seed_identical_share
+
+    probe = pd.DataFrame(
+        {"temperature": [0.0, 0.0, 2.0, 2.0], "sample": [0, 1, 0, 1], "text": ["a", "b", "a", "c"]}
+    )
+    assert same_seed_identical_share(probe) == 0.5

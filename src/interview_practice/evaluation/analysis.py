@@ -182,6 +182,13 @@ def temperature_table(
     return pd.DataFrame(rows)
 
 
+def same_seed_identical_share(probe: pd.DataFrame) -> float:
+    """Share of samples whose text is identical at the lowest and highest temperature."""
+    pivot = probe.pivot_table(index="sample", columns="temperature", values="text", aggfunc="first")
+    lowest, highest = pivot.columns.min(), pivot.columns.max()
+    return float((pivot[lowest] == pivot[highest]).mean())
+
+
 def truncation_table(df: pd.DataFrame) -> pd.DataFrame:
     """What a low max_tokens does: replies cut off, reasoning tokens spent, tools skipped."""
     frame = df.assign(max_tokens=df["settings"].map(lambda text: json.loads(text)["max_tokens"]))
