@@ -5,6 +5,7 @@ import streamlit as st
 from interview_practice import config, ui
 from interview_practice.interview import (
     create_session,
+    end_early,
     final_report,
     open_interview,
     prepare_questions,
@@ -30,8 +31,13 @@ def score_line(assessment) -> str:
 
 
 def reset() -> None:
-    for name in ("interview", "interview_draft", "chat", "notes", "report"):
+    for name in ("interview", "interview_draft", "chat", "notes", "report", "ended_early"):
         st.session_state.pop(name, None)
+
+
+def end_now(session) -> None:
+    end_early(session)
+    st.session_state.ended_early = True
 
 
 def setup_inputs() -> InterviewContext:
@@ -102,7 +108,7 @@ def start_from_draft(draft: dict) -> bool:
     session = draft["session"]
     try:
         with st.spinner("Your interviewer is joining..."):
-            greeting = open_interview(session, ui.backend())
+            greeting = open_interview(session, ui.backend(), ui.memory())
     except (LLMError, StructuredOutputError) as error:
         st.error(getattr(error, "user_message", str(error)))
         return False
@@ -113,17 +119,18 @@ def start_from_draft(draft: dict) -> bool:
     return True
 
 
-def question_preview(draft: dict | None) -> tuple[bool, bool]:
+def question_preview(draft: dict | None, current: InterviewContext) -> tuple[bool, bool]:
     """The right panel: every planned question, numbered. Returns (start, regenerate) clicks."""
     st.markdown(":material/forum: **Interview questions**")
     if draft is None:
         st.caption(
-            "Your questions appear here. Read them through first, or go straight into the "
-            "interview and answer them one at a time."
+            "Generate the questions to read them here before you start. In the interview you "
+            "answer them one at a time."
         )
         return False, False
     session = draft["session"]
     context = session.context
+    changed = context != current
     st.caption(
         f"{context.job_title} · {config.LEVEL_LABELS[context.difficulty]} · "
         f"{config.TRACKS.get(context.track, context.track)}"
@@ -134,9 +141,18 @@ def question_preview(draft: dict | None) -> tuple[bool, bool]:
         ui.steps_html([(item.question, "") for item in session.questions], plain=True),
         unsafe_allow_html=True,
     )
+    if changed:
+        st.warning(
+            "You changed the settings after these questions were written. Generate a new set "
+            "to use the new settings."
+        )
     start_column, again_column = st.columns([3, 2])
     start = start_column.button(
-        "Start the interview", type="primary", key="start_interview", width="stretch"
+        "Start the interview",
+        type="primary",
+        key="start_interview",
+        width="stretch",
+        disabled=changed,
     )
     again = again_column.button("Generate a new set", key="regenerate_questions", width="stretch")
     return start, again
@@ -163,7 +179,7 @@ def setup_view() -> bool:
     if generate:
         generate_draft(context)
     with preview, st.container(border=True):
-        start, again = question_preview(st.session_state.get("interview_draft"))
+        start, again = question_preview(st.session_state.get("interview_draft"), context)
     if again:
         generate_draft(context)
         st.rerun()
@@ -188,6 +204,14 @@ def scoreboard(session) -> None:
     ui.cost_caption(session.spend_usd, session.tokens)
     model = ui.backend().catalog.get(session.model_id)
     st.caption(f"Model: {model.label if model else session.model_id}")
+    if session.status == "asking" and session.assessments:
+        st.button(
+            "End the interview",
+            key="end_interview",
+            on_click=end_now,
+            args=(session,),
+            help="Stop here and get a report on the answers you gave.",
+        )
     st.button("Start a new interview", key="new_interview", on_click=reset)
 
 
@@ -232,7 +256,7 @@ def handle_answer(session, answer: str, avatar) -> bool:
             ui.fallback_notice(turn.fallback_from, session.model_id)
         )
     entry = {"role": "assistant", "content": turn.reply}
-    if turn.assessment is not None:
+    if turn.assessment is not None and not turn.withheld:
         item = turn.assessment
         entry["score"] = score_line(item)
         details = [f"- Strength: {text}" for text in item.strengths]
@@ -270,7 +294,10 @@ def report_section(session) -> None:
             "Start a new interview to try again."
         )
         return
-    st.success("That was the last question. Your report is one click away.")
+    if st.session_state.get("ended_early"):
+        st.success("You ended the interview. Your report covers the answers you gave.")
+    else:
+        st.success("That was the last question. Your report is one click away.")
     if st.button("Write my final report", type="primary", key="final_report"):
         try:
             with st.spinner("Writing the report..."):

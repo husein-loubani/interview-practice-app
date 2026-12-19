@@ -2,7 +2,7 @@
 
 import streamlit as st
 
-from interview_practice import ui
+from interview_practice import config, ui
 from interview_practice.coach import polish_pitch
 from interview_practice.llm import LLMError
 from interview_practice.schemas import StructuredOutputError
@@ -13,7 +13,7 @@ st.write(
     "what to emphasize, and what to cut."
 )
 ui.key_warning()
-role = st.text_input("Target role", "AI Engineer")
+role = st.text_input("Target role", config.DEFAULT_JOB_TITLE)
 pitch = st.text_area(
     "Your elevator pitch", height=120, placeholder="Hi, I'm a data scientist who..."
 )
@@ -24,18 +24,21 @@ if st.button(
 ):
     try:
         with st.spinner("Polishing..."):
-            st.session_state.pitch = polish_pitch(pitch, role, ui.backend())
+            st.session_state.pitch = ui.Kept(polish_pitch(pitch, role, ui.backend()), (pitch, role))
     except (LLMError, StructuredOutputError, ValueError) as error:
         st.error(getattr(error, "user_message", str(error)))
-result = st.session_state.get("pitch")
-if result is not None:
+kept = st.session_state.get("pitch")
+if kept is not None:
+    result, (submitted, _) = kept.result, kept.inputs
+    if kept.stale((pitch, role)):
+        st.caption(ui.STALE_NOTE)
     original, polished = st.columns(2, gap="large")
     with original, st.container(border=True):
         st.markdown(":material/description: **Original**")
-        st.write(pitch)
+        st.markdown(submitted)
     with polished, st.container(border=True):
         st.markdown(":material/auto_awesome: **Polished**")
-        st.write(result.polished)
+        st.markdown(result.polished)
     keep, cut = st.columns(2, gap="large")
     with keep, st.container(border=True):
         st.markdown(":material/target: **What to emphasize**")

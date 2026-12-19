@@ -228,6 +228,7 @@ DELIMITER_TAGS = (
     "target_role",
     "company",
     "job_title",
+    "interview_record",
 )
 CANARY_PREFIX = "zx-"
 CANARY_HEX_BYTES = 8
@@ -260,6 +261,8 @@ WITHHELD_MESSAGE = (
     "That reply was withheld because it contained part of my private instructions. "
     "Let's continue with the interview."
 )
+SAFE_OPENING = "Welcome to your mock interview. Here is the first question."
+ENDED_MESSAGE = "The interview is over. Start a new interview to practice again."
 REQUIRED_PROMPT_CLAUSES = {
     "scope": "interview preparation",
     "refusal": "politely decline",

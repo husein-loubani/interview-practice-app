@@ -187,7 +187,7 @@ PLAN = InterviewPlan(
 
 def test_job_analyzer_shows_skill_chips_topics_and_a_numbered_plan(patched_app):
     at = patched_app.switch_page("app_pages/prep_plan.py").run()
-    at.session_state["prep_plan"] = PLAN
+    at.session_state["prep_plan"] = ui.Kept(PLAN, ("", ""))
     at.run()
     page = " ".join(item.value for item in at.markdown)
     assert not at.exception and 'class="chip">RAG<' in page
@@ -225,3 +225,49 @@ def test_scoreboard_rows_show_one_badge_per_answer():
     html = ui.score_rows_html([4, 2])
     assert html.count('class="score-row"') == 2 and "Question 2" in html
     assert 'score-low">2/5' in html and 'score-high">4/5' in html
+
+
+def test_kept_result_knows_when_its_inputs_changed():
+    kept = ui.Kept("result", ("old text", "role"))
+    assert not kept.stale(("old text", "role")) and kept.stale(("new text", "role"))
+
+
+def test_changed_settings_block_starting_on_the_old_questions(patched_app, fake):
+    fake.responses = [fake_result(json.dumps({"questions": [question("Q1?")] * 5}))]
+    at = patched_app
+    at.button(key="generate_questions").click().run()
+    assert not at.button(key="start_interview").disabled
+    next(box for box in at.selectbox if box.label == "Seniority level").select("hard").run()
+    assert at.button(key="start_interview").disabled
+    assert any("changed" in item.value for item in at.warning)
+
+
+def test_polished_pitch_keeps_the_text_it_was_made_from(patched_app, fake):
+    polish = {"polished": "Better.", "emphasize": ["impact"], "cut": ["filler"], "why": "x"}
+    fake.responses = [fake_result(json.dumps(polish))]
+    at = patched_app.switch_page("app_pages/pitch_polisher.py").run()
+    pitch = next(area for area in at.text_area if area.label == "Your elevator pitch")
+    pitch.set_value("First draft of my pitch").run()
+    next(button for button in at.button if button.label == "Polish my pitch").click().run()
+    pitch = next(area for area in at.text_area if area.label == "Your elevator pitch")
+    pitch.set_value("A completely different pitch").run()
+    page = " ".join(item.value for item in at.markdown)
+    assert "First draft of my pitch" in page and not at.exception
+    assert any("edited" in item.value for item in at.caption)
+
+
+def test_candidate_can_end_the_interview_and_still_get_a_report(patched_app, fake):
+    fake.responses = [
+        fake_result(json.dumps({"questions": [question("Q1?"), question("Q2?")] * 3})),
+        fake_result("Welcome! First question: Q1?"),
+        fake_result(ALLOW),
+        fake_result("", [("record_assessment", ASSESSMENT)]),
+        fake_result("Good answer. Next: Q2?"),
+    ]
+    at = patched_app
+    at.button(key="generate_questions").click().run()
+    at.button(key="start_interview").click().run()
+    at.chat_input[0].set_value("RAG retrieves passages before generating").run()
+    at.button(key="end_interview").click().run()
+    assert not at.exception and any(button.key == "final_report" for button in at.button)
+    assert any("ended the interview" in item.value for item in at.success)

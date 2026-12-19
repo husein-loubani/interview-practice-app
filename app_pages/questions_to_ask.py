@@ -46,11 +46,17 @@ with main:
     if suggest:
         try:
             with st.spinner("Thinking about what to ask..."):
-                st.session_state.ask = questions_to_ask(company, role, ui.backend(), job_ad=job_ad)
+                st.session_state.ask = ui.Kept(
+                    questions_to_ask(company, role, ui.backend(), job_ad=job_ad),
+                    (company, role, job_ad),
+                )
         except (LLMError, StructuredOutputError, ValueError) as error:
             st.error(getattr(error, "user_message", str(error)))
-    result = st.session_state.get("ask")
-    if result is not None:
+    kept = st.session_state.get("ask")
+    if kept is not None:
+        result = kept.result
+        if kept.stale((company, role, job_ad)):
+            st.caption(ui.STALE_NOTE)
         st.markdown(
             ui.steps_html([(item.question, item.why) for item in result.questions], cards=True),
             unsafe_allow_html=True,

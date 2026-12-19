@@ -35,14 +35,19 @@ with draft:
 if run:
     try:
         with st.spinner("Reading your answer..."):
-            st.session_state.star = star_critique(question, answer, ui.backend())
+            st.session_state.star = ui.Kept(
+                star_critique(question, answer, ui.backend()), (question, answer)
+            )
     except (LLMError, StructuredOutputError, ValueError) as error:
         st.error(getattr(error, "user_message", str(error)))
-critique = st.session_state.get("star")
+kept = st.session_state.get("star")
 with critique_column:
-    if critique is None:
+    if kept is None:
         st.caption("Your critique appears here.")
     else:
+        critique = kept.result
+        if kept.stale((question, answer)):
+            st.caption(ui.STALE_NOTE)
         st.markdown(f"**Overall** {ui.score_badge(critique.overall)}", unsafe_allow_html=True)
         for beat in critique.beats:
             with st.container(border=True):

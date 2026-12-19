@@ -48,12 +48,15 @@ if analyze:
     try:
         with st.spinner("Reading the job description..."):
             chain = build_prep_chain(config.DEFAULT_MODEL, os.environ[config.OPENROUTER_KEY_ENV])
-            st.session_state.prep_plan = make_prep_plan(job_ad, cv, chain)
+            st.session_state.prep_plan = ui.Kept(make_prep_plan(job_ad, cv, chain), (job_ad, cv))
     except Exception as error:  # LangChain wraps provider errors in its own types.
         detail = getattr(error, "user_message", str(error))[:200]
         st.error(f"The analysis did not finish ({detail}). Check your connection and try again.")
-plan = st.session_state.get("prep_plan")
+kept = st.session_state.get("prep_plan")
+plan = kept.result if kept is not None else None
 with results:
+    if kept is not None and kept.stale((job_ad, cv)):
+        st.caption(ui.STALE_NOTE)
     if plan is None:
         for icon, title, hint in EMPTY_SECTIONS:
             with st.container(border=True):

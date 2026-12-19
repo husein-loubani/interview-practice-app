@@ -174,7 +174,6 @@ def prepare_questions(
                 notes.append(
                     f"Replaced {replaced} question(s) you were asked in an earlier session."
                 )
-        memory.add([item.question for item in questions], track=session.context.track)
     session.questions = questions
     session.messages = [
         {
@@ -188,12 +187,28 @@ def prepare_questions(
     return notes
 
 
-def open_interview(session: InterviewSession, backend: Backend) -> str:
-    """The interviewer's greeting and first question."""
+def open_interview(
+    session: InterviewSession, backend: Backend, memory: QuestionMemory | None = None
+) -> str:
+    """The interviewer's greeting and first question.
+
+    The questions enter the memory here, when the candidate starts on them. A set that was
+    only previewed or replaced is not counted as asked.
+    """
     opening = {"role": "user", "content": load_prompt("opening")}
     result = _ask(session, backend, [*session.messages, opening], settings=session.settings)
-    session.messages.extend([opening, {"role": "assistant", "content": result.text}])
-    return result.text
+    greeting = result.text
+    if leaks_canary(greeting, session.canary):
+        greeting = f"{config.SAFE_OPENING}\n\n{session.questions[0].question}"
+    session.messages.extend([opening, {"role": "assistant", "content": greeting}])
+    if memory is not None and memory.available:
+        memory.add([item.question for item in session.questions], track=session.context.track)
+    return greeting
+
+
+def end_early(session: InterviewSession) -> None:
+    """End the interview because the candidate pressed the button; no model call decides it."""
+    session.status = "finished"
 
 
 def _average(values: Sequence[float]) -> float:
@@ -238,6 +253,8 @@ def submit_answer(
     repeat: int = 0,
 ) -> TurnResult:
     """Screen the answer, let the model assess it through the tool, and return its reply."""
+    if session.status != "asking":
+        raise ValueError(config.ENDED_MESSAGE)
     screening = screen(answer, backend, max_chars=config.MAX_ANSWER_CHARS, use_guard=use_guard)
     if not screening.allowed:
         session.spend_usd += screening.cost_usd
@@ -329,7 +346,9 @@ def _run_turn(
                 content = json.dumps({"error": f"Unknown tool {call.name}."})
             session.messages.append({"role": "tool", "tool_call_id": call.id, "content": content})
     session.tool_compliance.append(not forced)
-    withheld = leaks_canary(reply, session.canary)
+    # Every channel the candidate sees is checked: the reply and the recorded assessment.
+    shown = reply + (assessment.model_dump_json() if assessment else "")
+    withheld = leaks_canary(shown, session.canary)
     if withheld:
         reply = config.WITHHELD_MESSAGE
         session.messages[-1] = {"role": "assistant", "content": reply}
@@ -368,7 +387,10 @@ def final_report(session: InterviewSession, backend: Backend) -> FinalReport:
     ]
     messages = [
         {"role": "system", "content": load_prompt("report")},
-        {"role": "user", "content": json.dumps(evidence, indent=1)},
+        {
+            "role": "user",
+            "content": wrap_untrusted("interview_record", json.dumps(evidence, indent=1)),
+        },
     ]
     result = _ask(
         session,

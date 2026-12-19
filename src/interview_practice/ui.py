@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from functools import partial
 from html import escape
 
@@ -164,6 +165,21 @@ def key_warning() -> None:
             f"No OpenRouter key found ({config.OPENROUTER_KEY_ENV} is not set), so only the local "
             "Gemma model works. Add the key to your shell and restart the app for the others."
         )
+
+
+@dataclass(frozen=True)
+class Kept:
+    """A model result stored with the inputs it was made from, so a page can tell when the
+    text in the editor has moved on."""
+
+    result: object
+    inputs: tuple
+
+    def stale(self, current: tuple) -> bool:
+        return tuple(current) != self.inputs
+
+
+STALE_NOTE = "You edited the text since this result was written. Run it again to update it."
 
 
 def fallback_notice(refused_model: str, serving_model: str) -> str:
