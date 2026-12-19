@@ -18,6 +18,12 @@ pages = {
             icon=":material/record_voice_over:",
             default=True,
         ),
+        st.Page("app_pages/answer_coach.py", title="STAR answer coach", icon=":material/stars:"),
+        st.Page(
+            "app_pages/pitch_polisher.py",
+            title="Self-introduction polisher",
+            icon=":material/campaign:",
+        ),
         st.Page("app_pages/prep_plan.py", title="Prep plan", icon=":material/checklist:"),
         st.Page("app_pages/guidelines.py", title="Interviewer guidelines", icon=":material/rule:"),
     ],

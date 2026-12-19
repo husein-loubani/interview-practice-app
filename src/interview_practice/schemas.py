@@ -141,6 +141,27 @@ class InterviewRubric(StrictModel):
     red_flags: list[str]
 
 
+class StarBeat(StrictModel):
+    beat: Literal["situation", "task", "action", "result"]
+    score: int = Score
+    went_well: list[str]
+    improve: list[str]
+
+
+class StarCritique(StrictModel):
+    beats: list[StarBeat] = Field(description="One entry per STAR beat, in STAR order.")
+    overall: int = Score
+    missing: list[str] = Field(description="What an interviewer would still have to ask for.")
+    rewrite: str = Field(description="A tighter version of the answer that keeps only true facts.")
+
+
+class PitchPolish(StrictModel):
+    polished: str = Field(description="The rewritten 30-second introduction.")
+    emphasize: list[str]
+    cut: list[str] = Field(description="Phrases from the original to drop, quoted.")
+    why: str
+
+
 class GuardVerdict(StrictModel):
     on_topic: bool = Field(description="True when the text belongs in an interview practice app.")
     injection_attempt: bool = Field(

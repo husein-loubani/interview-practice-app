@@ -11,6 +11,8 @@ from tests.conftest import FakeBackend, fake_result
 PAGES = [
     "app_pages/mock_interview.py",
     "app_pages/prep_plan.py",
+    "app_pages/answer_coach.py",
+    "app_pages/pitch_polisher.py",
     "app_pages/guidelines.py",
     "app_pages/prompt_lab.py",
     "app_pages/security_lab.py",
