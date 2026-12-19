@@ -1,0 +1,9 @@
+data/interim/
+__pycache__/
+.ipynb_checkpoints/
+*.egg-info/
+.env
+.streamlit/secrets.toml
+.venv/
+.pytest_cache/
+.ruff_cache/
