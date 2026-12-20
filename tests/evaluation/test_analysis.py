@@ -244,10 +244,15 @@ def test_truncation_and_seed():
             "tool_called": [False, True, True, True],
             "case_id": ["a", "b", "a", "b"],
             "repeat": [0, 0, 0, 0],
+            "calls": [5, 5, 2, 2],
+            "cost_usd": [0.03, 0.01, 0.01, 0.01],
         }
     )
     table = truncation_table(df)
-    assert table.loc[table["max_tokens"] == 256, "truncated_share"].iloc[0] == 0.5
+    low = table[table["max_tokens"] == 256].iloc[0]
+    assert low["truncated_share"] == 0.5
+    # What a cap that is too low costs: more calls and more money for less.
+    assert low["calls"] == 5 and low["cost_per_turn"] == pytest.approx(0.02)
     seeds = pd.DataFrame(
         {
             "case_id": ["a", "a", "b", "b"],
@@ -403,6 +408,8 @@ def test_settings_summary_adds_token_columns_per_level():
         overall=lambda frame: frame["quality"].map({"flawed": 2, "strong": 4}),
     )
     summary = settings_summary(judged, "reasoning_effort").set_index("level")
+    assert summary.loc["high", "reasoning_share"] == 1.0
+    assert summary.loc["low", "reasoning_share"] == 0.0
     assert (
         summary.loc["high", "reasoning_tokens"] == 40 and summary.loc["low", "catch_rate"] == 0.75
     )
