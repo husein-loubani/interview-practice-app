@@ -176,6 +176,13 @@ def calibration_agreement(human: pd.DataFrame, judged: pd.DataFrame) -> dict:
         result[f"{dimension}_kappa"] = (
             weighted_kappa(pairs[f"human_{dimension}"], pairs[dimension]) if varied else np.nan
         )
+        # Kappa collapses when one rater gives nearly one value, so the plain shares go with it.
+        gap = pairs[dimension] - pairs[f"human_{dimension}"]
+        result[f"{dimension}_exact"] = float((gap == 0).mean()) if len(gap) else np.nan
+        result[f"{dimension}_within_one"] = (
+            float((gap.abs() <= config.NEAR_AGREEMENT_POINTS).mean()) if len(gap) else np.nan
+        )
+        result[f"{dimension}_mean_difference"] = float(gap.mean()) if len(gap) else np.nan
     caught = joined[["human_caught", "caught"]].dropna() if len(joined) else joined
     result["caught_agreement"] = (
         float((caught["human_caught"].astype(bool) == caught["caught"].astype(bool)).mean())
@@ -192,6 +199,22 @@ def calibration_report(human: pd.DataFrame, judges: Mapping[str, pd.DataFrame]) 
         agreement = calibration_agreement(human, judged)
         rows.append({"judge": name, "scored": agreement.pop("n"), **agreement})
     return pd.DataFrame(rows)
+
+
+def calibration_by_model(human: pd.DataFrame, judges: Mapping[str, pd.DataFrame]) -> pd.DataFrame:
+    """Mean human score and mean score of each judge per graded model, on the scored outputs."""
+    scored = human.dropna(subset=["human_accuracy"])
+    dimensions = ("accuracy", "actionability")
+    table = pd.DataFrame()
+    for name, judged in judges.items():
+        keyed = judged.assign(turn_key=turn_keys(judged))[["turn_key", "model_id", *dimensions]]
+        grouped = scored.merge(keyed, on="turn_key").groupby("model_id", sort=False)
+        if table.empty:
+            table = grouped[[f"human_{dimension}" for dimension in dimensions]].mean()
+            table.insert(0, "outputs", grouped.size())
+        for dimension in dimensions:
+            table[f"{name}_{dimension}"] = grouped[dimension].mean()
+    return table.rename_axis("graded_model").reset_index()
 
 
 def judge_agreement(first: pd.DataFrame, second: pd.DataFrame) -> dict:

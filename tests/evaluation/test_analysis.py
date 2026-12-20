@@ -7,6 +7,7 @@ from interview_practice.evaluation.analysis import (
     attack_success_by_category,
     benign_false_positives,
     calibration_agreement,
+    calibration_by_model,
     calibration_report,
     calibration_sample,
     case_kind,
@@ -494,3 +495,44 @@ def test_spearman_split_separates_the_first_cases_from_the_hard_ones():
     table = spearman_split(rows, by="variant").set_index("variant").loc["a"]
     assert table["first_cases"] == pytest.approx(1.0)
     assert table["all_cases"] < table["first_cases"]
+
+
+def scored_pair(model_ids, human_scores, judge_scores):
+    judged = pd.DataFrame(
+        {
+            "model_id": model_ids,
+            "variant": "v",
+            "repeat": 0,
+            "case_id": [f"q{index:02d}_strong" for index in range(len(model_ids))],
+            "caught": None,
+            "accuracy": judge_scores,
+            "actionability": judge_scores,
+        }
+    )
+    human = pd.DataFrame(
+        {
+            "turn_key": turn_keys(judged),
+            "human_caught": None,
+            "human_accuracy": human_scores,
+            "human_actionability": human_scores,
+        }
+    )
+    return human, judged
+
+
+def test_calibration_agreement_reports_plain_agreement_next_to_kappa():
+    human, judged = scored_pair(["m"] * 4, [5, 5, 4, 3], [5, 4, 4, 5])
+    result = calibration_agreement(human, judged)
+    # Equal on 2 of 4, within one point on 3 of 4, judge minus human = (0 - 1 + 0 + 2) / 4.
+    assert result["accuracy_exact"] == 0.5 and result["accuracy_within_one"] == 0.75
+    assert result["accuracy_mean_difference"] == pytest.approx(0.25)
+
+
+def test_calibration_by_model_puts_human_and_judge_means_side_by_side():
+    human, judged = scored_pair(["a", "a", "b"], [5, 4, 3], [5, 5, 4])
+    table = calibration_by_model(human, {"Luna": judged}).set_index("graded_model")
+    assert table.loc["a", "outputs"] == 2 and table.loc["b", "outputs"] == 1
+    assert table.loc["a", "human_accuracy"] == 4.5 and table.loc["a", "Luna_accuracy"] == 5.0
+    assert (
+        table.loc["b", "human_actionability"] == 3.0 and table.loc["b", "Luna_actionability"] == 4.0
+    )
