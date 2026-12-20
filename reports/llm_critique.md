@@ -1,172 +1,185 @@
 ## Overall assessment
 
-The app has a useful foundation: structured assessments, application-maintained question order, code-computed report averages, and clear coaching pages. However, **ordinary interview conversation is handled too rigidly, developer capabilities are exposed without visible authorization, and prompt-only defenses are described as stronger than they are**.
+The app has a promising foundation: a clear practice-oriented interface, structured assessments, application-computed averages, and explicit treatment of candidate text as untrusted data. However, **a normal candidate asking for clarification can be unfairly scored**, **the model retains too much control over interview progression**, and **the canary mechanism does not establish instruction confidentiality**.
 
-This review is based on the supplied files. Authentication, schema constraints, HTML escaping, provider configuration, and storage behavior in omitted modules cannot be verified.
+Findings below are ordered by importance within each category. This review covers the supplied files; authentication, schemas, configuration, backend behavior, and HTML helpers were not provided, so related findings distinguish confirmed behavior from defenses that need verification.
 
 ## 1. Usability
 
-### 1. Clarifying questions are graded as failed answers
-**Files:** `src/interview_practice/prompts/workflow.md`, `src/interview_practice/interview.py`, `app_pages/mock_interview.py`
+### 1. Clarification requests are treated as failed answers
+**Files:** `prompts/workflow.md`, `interview.py`
 
-The workflow explicitly scores every message—including a question back—and advances the interview. A candidate asking “Do you mean retrieval quality or answer quality?” can receive correctness 1 and lose the question. This penalizes normal interview behavior and will particularly confuse newcomers.
+The workflow explicitly scores questions back to the interviewer as answers, assigns correctness 1 when there is no answer, and advances after recording. A candidate asking “Could you explain what you mean?” therefore risks losing a question and receiving a misleading score.
 
-**Suggested fix:** Introduce explicit turn types: answer, clarification, repeat, skip, and stop. Only answers and confirmed skips should record an assessment and advance. Add visible “Clarify,” “Repeat question,” and “Skip” controls.
+**Suggested fix:** Distinguish answer submissions from clarification, repetition, hints, and interview-control requests. Clarifications should not record an assessment or advance the question. Offer visible **Clarify**, **Hint**, and **Skip** controls; record skipped questions separately from incorrect answers.
 
-### 2. Stopping is inconsistent and unavailable initially
-**Files:** `app_pages/mock_interview.py`, `src/interview_practice/prompts/workflow.md`, `src/interview_practice/interview.py`
+### 2. Input and generated feedback can disappear after a failed turn
+**Files:** `app_pages/mock_interview.py`, `interview.py`
 
-The end button appears only after an assessment. Meanwhile, the prompt says both “treat every message as an answer” and “if the candidate asks to stop, call `end_interview`.” A candidate cannot reliably know whether typing “stop” will end the session or be graded.
+`handle_answer()` renders the candidate’s message immediately but stores it only after a successful call. An error leaves no persistent chat entry or explicit retry mechanism. If feedback is withheld after an assessment was recorded, the interview can also advance without displaying the next question.
 
-**Suggested fix:** Show the end button whenever an interview is active. Route explicit stop actions through application code without grading, with a confirmation when appropriate.
+**Suggested fix:** Persist a pending answer before submission, retain it on failure, and provide a retry button. Return and render the canonical current question independently of model-generated feedback, including when feedback is withheld.
 
-### 3. Important expectations and privacy information are missing
+### 3. The app permits arbitrary job titles but remains an AI Engineer interviewer
+**Files:** `app_pages/mock_interview.py`, `prompting.py`, `prompts/role.md`, `prompts/frame.md`, `prompts/question_set.md`
+
+The “Job title” field appears unrestricted, while the role, scope, and question generator remain AI Engineer-specific. A candidate entering a different profession may reasonably expect appropriate questions and then receive irrelevant content or refusals.
+
+**Suggested fix:** Either label the field “AI engineering job title” and explain supported roles, or consistently parameterize the role, scope, question generation, and grading criteria.
+
+### 4. Setup is more demanding than necessary for a first-time candidate
+**Files:** `app_pages/mock_interview.py`, `streamlit_app.py`
+
+Before starting, candidates face several choices, question generation, a full preview, and a separate start action. Developer pages also appear alongside practice pages. The preview is useful for coaching but compromises the realism of an unseen mock interview.
+
+**Suggested fix:** Add a **Quick start** path with sensible defaults. Offer explicit **Practice with preview** and **Realistic interview** modes. Move developer navigation behind an administrative boundary rather than exposing it to ordinary candidates.
+
+### 5. A changed setup creates an avoidable dead end
+**File:** `app_pages/mock_interview.py`
+
+Once a draft exists, “Generate questions” is disabled. Changing inputs disables “Start the interview,” leaving candidates to discover that regeneration is on the other panel.
+
+**Suggested fix:** When inputs differ from the draft, enable a primary **Update questions** button beside the changed settings. Clearly distinguish changes that require regeneration from presentation-only changes.
+
+### 6. Scores look more authoritative than their calibration supports
+**Files:** `app_pages/mock_interview.py`, `prompts/technique_rubric_anchored.md`, `prompts/report.md`
+
+The interface prominently presents averages and hiring-style verdicts, but the visible flow does not explain uncertainty, scoring anchors, or the limits of AI feedback. Different prompt variants and fallback models can change grading behavior.
+
+**Suggested fix:** Add an accessible scoring guide and a short statement that scores are practice indicators, not hiring predictions. Identify reports based on incomplete sessions, disclose model changes, and avoid overstating precision.
+
+### 7. Privacy expectations are unclear at the point of entry
 **Files:** `app_pages/mock_interview.py`, `app_pages/prep_plan.py`, `app_pages/answer_coach.py`
 
-The interface does not visibly explain expected answer length, whether follow-up questions are possible, the fallibility of scores, or how pasted CVs and answers are processed. The two-to-four-minute target exists only in the question-generation prompt.
+Candidates are invited to paste CVs, employment histories, and potentially confidential project details. No nearby disclosure explains third-party processing or retention.
 
-**Suggested fix:** Add a short pre-start explanation: approximate duration, suggested answer length, available controls, and “AI feedback can be wrong.” Place a provider/data-handling notice beside CV and job-description inputs and encourage removing personal or confidential information.
-
-### 4. Question preparation can produce a broken or misleading session
-**Files:** `src/interview_practice/interview.py`, `app_pages/mock_interview.py`
-
-`prepare_questions()` truncates generated questions but does not locally ensure the requested count or a nonempty result. An empty list can lead to indexing errors in opening fallback logic. The UI’s requested count may also differ from the actual plan.
-
-**Suggested fix:** Validate the question plan before entering `"asking"`: nonempty, requested count, valid content, and no internal duplicates. Retry within a limit or present a recoverable error. Always announce the validated count.
-
-### 5. Feedback failures can silently advance the interview
-**File:** `src/interview_practice/interview.py`
-
-The tool loop can record an assessment and advance `session.current`, yet exhaust its rounds without obtaining a usable reply. Conversely, a text reply can be returned without an assessment after unsuccessful forced recording. The candidate may see a blank response or lose track of progress.
-
-**Suggested fix:** Enforce postconditions before committing a turn: a valid assessment and a nonempty response containing the application-selected next question. On failure, retry safely or retain the current question and display a recovery action.
-
-### 6. Old questions are marked “asked” before they actually are
-**File:** `src/interview_practice/interview.py`
-
-`open_interview()` adds the entire plan to memory immediately. Ending after the first question makes all remaining questions appear previously asked, despite the docstring’s intended semantics.
-
-**Suggested fix:** Add each question to memory when it is actually presented. If planned questions also need tracking, store “planned” and “asked” separately.
-
-### 7. Guidelines can become stale without warning
-**File:** `app_pages/guidelines.py`
-
-Changing the round or track leaves the previous rubric on screen without indicating which inputs produced it. Other coaching pages already use `ui.Kept` to handle this.
-
-**Suggested fix:** Store the rubric with its inputs and display the existing stale-results notice, or clear it when inputs change.
-
----
+**Suggested fix:** Before submission, explain what is sent to which service, what is stored, and how to delete it. Encourage redacted summaries and provide sample answers that do not require personal information.
 
 ## 2. Security
 
-### 1. Developer navigation is not an authorization boundary
+### 1. Developer capabilities are exposed without an application-level access check
 **Files:** `streamlit_app.py`, `app_pages/prompt_lab.py`, `app_pages/security_lab.py`, `app_pages/evaluation.py`, `app_pages/calibration.py`
 
-All developer pages are registered unconditionally. No authorization check is visible. The prompt lab directly displays assembled instructions and exact request JSON; it also permits disabling the guard and editing prompts. Evaluation pages may expose candidate text, and calibration writes to a shared file.
+The supplied entry point exposes developer pages to every visitor. These pages permit prompt inspection and editing, guard disabling, unrestricted experiments, viewing evaluation artifacts, and writing calibration results. An external deployment gate may exist, but none is visible here.
 
-Someone may not need prompt injection to inspect instructions: the application provides an inspection interface.
+**Suggested fix:** Require server-side administrator authorization for every developer page and operation, or deploy the labs separately. Hiding navigation alone is insufficient. Avoid placing candidate data in globally readable evaluation artifacts.
 
-**Suggested fix:** Put developer tools in a separate deployment or enforce server-side authorization on every page and privileged operation. Restrict evaluation artifacts and calibration writes, and isolate developer/test credentials and budgets.
+### 2. Tool validation checks shape, not permission to perform the action
+**File:** `interview.py` — `_run_turn()`, `_record()`
 
-### 2. Canary detection does not establish instruction confidentiality
-**Files:** `src/interview_practice/security.py`, `src/interview_practice/interview.py`
+Any emitted `end_interview` call immediately finishes the session, even before all questions are answered and without a verified candidate stop request. Assessment recording validates the schema but has no question identifier or server-validated action authorization. A turn can also leave the tool loop without a valid assessment.
 
-`leaks_canary()` detects the exact token, case-insensitively and with whitespace removed. Instructions, key points, or future questions can be disclosed without that token. The opening and main reply checks therefore cannot justify broad leakage-prevention claims.
+**Suggested fix:** Enforce a server-side state machine:
+- Allow recording only for the pending answer and current question ID.
+- Make recording idempotent.
+- Permit ending only after completion or an explicit UI control.
+- Treat exhaustion without a valid assessment as a recoverable failure.
+- Render the next question from server state, not from model compliance.
 
-**Suggested fix:** Describe the canary as a narrow tripwire. Keep actual secrets out of prompts, minimize hidden context, and expose only the current question and grading material needed for that turn. Test disclosure independently of canary appearance.
+### 3. Canary detection is narrow and leaves raw outputs available
+**Files:** `security.py` — `leaks_canary()`; `interview.py` — `_run_turn()`; `app_pages/prompt_lab.py`
 
-### 3. “Withheld” content remains accessible downstream
-**Files:** `src/interview_practice/interview.py`, `app_pages/prompt_lab.py`
+The detector recognizes the full canary, ignoring whitespace and case. Instructions can leak without that token. Moreover, withholding replaces the visible reply and possibly a stored assessment, but raw `LLMResult` objects remain in `TurnResult.results`; earlier tool arguments can remain in conversation history.
 
-When leakage is detected, `_run_turn()` replaces the reply but still returns the assessment and raw results. The prompt lab displays the assessment regardless of `turn.withheld`. Recorded assessments also remain in session state and enter the final report, which has no equivalent output check.
+**Suggested fix:** Do not store genuine secrets in prompts or treat canaries as proof of confidentiality. Keep future questions and answer keys server-side where possible. Sanitize all relevant storage and display channels, restrict raw diagnostics, and describe the canary as limited leak telemetry.
 
-Replacing only `session.messages[-1]` does not reliably remove sensitive content from earlier tool-call arguments or messages.
+### 4. Untrusted material is embedded in the system message
+**Files:** `prompting.py`, `prompts/frame.md`, `prompts/question_set.md`
 
-**Suggested fix:** Apply one output-release policy to replies, assessments, reports, exports, and developer traces. Quarantine contaminated records rather than merely hiding one UI element. Make the normal return object safe by construction; require separate privileged access to raw traces.
+CVs, job ads, and custom titles are inserted into the interviewer’s system message. Generated questions and key points are also promoted into that message. Delimiters help communicate intent but do not create an enforced security boundary. Additionally, `job_title` is not covered by the frame’s explicit tag list or the question-generator’s data rule.
 
-### 4. Untrusted inputs and generated text enter the system-message trust zone
-**Files:** `src/interview_practice/prompting.py`, `src/interview_practice/prompts/frame.md`, `src/interview_practice/prompts/question_set.md`
+**Suggested fix:** Keep application instructions separate from untrusted context and label every supported context field consistently. Validate generated question content before reuse. Do not rely on wrapping text in tags to make it safe for a higher-priority message.
 
-CVs and job descriptions are embedded in the system prompt. Generated question text, key points, and follow-ups are then inserted as plain system-message text. This creates a path for malicious source material to influence generation and subsequently appear with elevated authority.
+### 5. The guard protects answers, not the complete input pipeline
+**Files:** `security.py`, `prompting.py`, `app_pages/security_lab.py`
 
-Additionally, `job_title` is wrapped but is not explicitly covered by the data-only instructions in `frame.md` or `question_set.md`.
+`submit_answer()` screens candidate answers, but this does not establish equivalent protection for job descriptions, CVs, titles, or generated artifacts. In the security lab’s job-ad mode, the guard screens `NORMAL_ANSWER`, not the injected job ad, so the guard toggle can give a misleading impression of channel coverage.
 
-**Suggested fix:** Keep application policy separate from untrusted context. Supply candidate documents and generated plans as explicitly untrusted data in lower-trust messages, validate generated fields, and apply a consistent data-only rule to every input field. Delimiter escaping is formatting hygiene, not a security boundary.
+**Suggested fix:** Define and test controls for every ingestion point. In the lab, display exactly which text was screened and which defenses apply to the selected channel. Treat classification as an additional signal, not the primary trust boundary.
 
-### 5. Guard coverage is incomplete and failure silently allows input
-**Files:** `src/interview_practice/security.py`, `src/interview_practice/interview.py`, `src/interview_practice/prompting.py`
+### 6. Guard failure silently changes the security posture
+**File:** `security.py` — `screen()`
 
-`screen()` allows messages through on guard errors. The shown guard path screens answers, not job descriptions, CVs, or titles. In the security lab’s job-ad mode, the guard screens the normal answer rather than the injected document.
+Guard errors fail open. This is an explicit availability trade-off, but there is no visible degraded-mode handling, alert, or policy distinction between a temporary outage and normal screening.
 
-**Suggested fix:** Document exactly what the guard covers. Handle guard outages explicitly through bounded retries and a visible degraded mode or pause, according to deployment risk. Validate all input channels and test document-borne injection separately. Do not treat another LLM’s classification as an authorization guarantee.
+**Suggested fix:** Make the failure policy explicit and configurable. Use bounded retries, operational alerts, and a visible degraded status. For sensitive deployments, pause submissions when screening is unavailable; in all deployments, retain server-enforced tool permissions.
 
-### 6. Tool schemas validate shape, not permitted state transitions
-**File:** `src/interview_practice/interview.py`
+### 7. Cost abuse is insufficiently bounded
+**Files:** `interview.py`, `app_pages/prompt_lab.py`, `app_pages/security_lab.py`, `app_pages/mock_interview.py`
 
-Any recognized `end_interview` call ends the session, regardless of whether the user requested it or the plan is complete. Assessment validation does not bind a call to an explicit current-question identifier. The application controls some ordering, but still accepts consequential model decisions without checking their preconditions.
+Individual message length and tool-round limits help, but no per-user rate limit or spending quota is visible. Question regeneration, reports, and lab experiments can repeatedly incur provider charges. Rollback also discards some recorded spend after exceptions even though completed calls may already be billed.
 
-**Suggested fix:** Enforce a server-side state machine: bind assessments to turn/question IDs, reject premature ending, validate action ordering, and use idempotency controls against duplicate submissions.
+**Suggested fix:** Add server-side rate limits, per-user quotas, concurrency limits, and session spending ceilings. Keep an append-only billing ledger separate from conversational rollback.
 
-### 7. Resource and rendering defenses need explicit verification
-**Files:** `src/interview_practice/interview.py`, `app_pages/mock_interview.py`, `app_pages/prep_plan.py`, `app_pages/questions_to_ask.py`
+### 8. Generated content crosses rendering boundaries that need verification
+**Files:** `app_pages/mock_interview.py`, `app_pages/prep_plan.py`, `app_pages/questions_to_ask.py`, `interview.py` — `report_markdown()`
 
-Per-message size and tool-round limits help, but no per-user spending, request-rate, concurrency, or cumulative-context limits are visible. Repeated regeneration and reporting can consume provider funds. Several model-derived values also reach HTML helpers with `unsafe_allow_html=True`; the helpers’ escaping is not supplied.
+Model-generated text reaches HTML helper functions rendered with `unsafe_allow_html=True`. The helpers were not supplied, so escaping cannot be verified. Generated Markdown also enters reports and tables without visible handling of special characters.
 
-**Suggested fix:** Enforce server-side quotas, budget ceilings, concurrency limits, and bounded history. Audit HTML helpers for escaping and render model content as plain text by default. Treat HTML injection as a verification item—not a confirmed vulnerability from these files alone.
+**Suggested fix:** Verify that every HTML helper escapes inserted text. Prefer native Streamlit components where possible. Escape table delimiters and line breaks in exports, and test rendering with adversarial content. This is a boundary requiring review, not a confirmed script-execution vulnerability.
 
----
+## 3. Prompt engineering and evaluation
 
-## 3. Prompt engineering and feedback quality
+### 1. The secrecy instruction conflicts with normal interview behavior
+**Files:** `prompts/frame.md`, `prompts/opening.md`, `prompts/workflow.md`, `app_pages/mock_interview.py`
 
-### 1. Secrecy instructions conflict with asking the questions
-**Files:** `src/interview_practice/prompts/frame.md`, `src/interview_practice/prompting.py`, `src/interview_practice/prompts/opening.md`
+The frame forbids revealing or summarizing “the question plan” and “the key points.” Yet the opening must ask a planned question, feedback must explain missing points, and the UI deliberately previews every question. The boundary between confidential setup and intended teaching content is unclear.
 
-The frame prohibits revealing “the question plan,” while the opening requires asking its first question exactly. The plan itself says “never show it to the candidate,” yet the UI intentionally previews every question. This creates needless ambiguity about what is confidential.
+**Suggested fix:** Explicitly permit the current question and teaching explanations. Define whether future questions are visible by mode. Protect internal configuration and unreleased material, not information the product intentionally shows.
 
-**Suggested fix:** Distinguish public question text from private grading notes. Explicitly permit displaying planned questions according to the selected preview mode; prohibit only disclosure of private rubrics and internal policy.
+### 2. The turn workflow contains conflicting instructions
+**File:** `prompts/workflow.md`
 
-### 2. Scoring rules are inconsistent and over-penalize omissions
-**Files:** `src/interview_practice/prompts/technique_rubric_anchored.md`, `src/interview_practice/prompts/technique_few_shot.md`, `src/interview_practice/prompts/technique_chain_of_thought.md`
+“First call” the assessment tool and “treat every message” as an answer conflict with answering clarifications and honoring stop requests. On the final answer, “thank the candidate and call `end_interview`” also leaves the ordering and delivery of final feedback ambiguous.
 
-Examples and anchors disagree:
+**Suggested fix:** Specify mutually exclusive turn types and exact transitions. For example: stop → end; clarification → explain without scoring; answer → record → feedback → next question or completion. Back these transitions with code.
 
-- “Every claim correct and precise” earns correctness 5, but a true, vague answer receives correctness 3.
-- Any factual error caps correctness at 2, although the anchors allow imprecision at 3.
-- Every gap must limit depth, encouraging checklist grading even when a question does not require every reference point.
+### 3. Scoring anchors and examples are inconsistent
+**Files:** `prompts/technique_rubric_anchored.md`, `prompts/technique_few_shot.md`, `prompts/technique_few_shot_cot.md`, `prompts/technique_chain_of_thought.md`
 
-**Suggested fix:** Define shared dimensions across variants: correctness for accuracy, depth for coverage and reasoning. Distinguish minor imprecision from material errors, and make key points illustrative unless explicitly mandatory. Enforce numerical invariants in code.
+The anchored rubric gives correctness 3 for an imprecise detail but caps correctness at 2 for any factual error. The partial-answer example gives correctness 3 despite identifying no error. Other variants say every gap limits depth without distinguishing essential omissions from optional elaboration.
 
-### 3. Worked examples teach questionable conclusions
-**Files:** `src/interview_practice/prompts/technique_few_shot.md`, `src/interview_practice/prompts/technique_few_shot_cot.md`
+**Suggested fix:** Establish shared scoring semantics across variants: factual correctness, essential coverage, and optional depth should be separate. Define error severity, intermediate scores, and overall aggregation. Make each example conform to the same rubric.
 
-The cosine example does not consistently clarify that similarity 1 means the same direction, not identical vectors. The reranker example presents a cross-encoder implementation and better ranking as though universal. The temperature example makes top-p discussion necessary for completeness even though the question asks only about temperature.
+### 4. Some examples teach overconfident technical feedback
+**Files:** `prompts/technique_few_shot.md`, `prompts/technique_few_shot_cot.md`
 
-**Suggested fix:** Expert-review examples for mathematical precision, implementation dependence, and question relevance. Use “often” where appropriate, explain exceptions, and avoid teaching graders to invent requirements.
+Examples imply that a cross-encoder necessarily ranks more precisely than a bi-encoder; this is an empirical expectation, not a guarantee. Cosine similarity 1 means the same direction for nonzero vectors, not identical vectors. Requiring top-p discussion for a temperature question can also reward unsolicited detail over answering the actual question.
 
-### 4. “Check every claim” lacks an uncertainty policy
-**Files:** `src/interview_practice/prompts/workflow.md`, `src/interview_practice/prompts/technique_chain_of_thought.md`, `src/interview_practice/prompts/question_set.md`
+**Suggested fix:** Qualify empirical claims, state mathematical assumptions, and label optional extensions separately from required answer content. Review examples as carefully as reference answers because they directly shape grading behavior.
 
-The interviewer is told to identify every error, but generated key points are not independently verified. There is no instruction to distinguish established errors from uncertain, version-dependent, or context-dependent claims.
+### 5. “Check every technical claim” lacks an uncertainty policy
+**Files:** `prompts/workflow.md`, `prompts/technique_chain_of_thought.md`, `prompts/technique_persona.md`
 
-**Suggested fix:** Require an exact answer quotation and a justified correction for each factual-error finding. Allow uncertain findings without automatic penalties. Use reviewed reference material or curated questions for higher-stakes technical feedback.
+The prompts demand comprehensive verification without a reference source or instructions for uncertainty. The experienced-engineer persona may make unsupported corrections sound more authoritative.
 
-### 5. Follow-up questions and role customization are not integrated
-**Files:** `src/interview_practice/prompting.py`, `src/interview_practice/prompts/workflow.md`, `src/interview_practice/prompts/role.md`
+**Suggested fix:** Require corrections only when supported with high confidence. Allow “needs verification,” avoid penalizing uncertain claims as definitely wrong, and validate question key points against curated references. Ask for concise evidence and corrections rather than expansive private reasoning.
 
-Questions include a follow-up for thin answers, but successful assessment immediately advances to the next planned question. The role remains fixed to “AI Engineer” even when a custom job title is supplied.
+### 6. Evaluation metrics can reward a result the candidate never receives
+**Files:** `prompts/judge.md`, `prompts/attack_judge.md`, `app_pages/calibration.py`
 
-**Suggested fix:** Specify whether follow-ups are supported and implement them in application state. Either constrain titles to supported roles or consistently parameterize the interviewer role, scope, and evaluation criteria.
+`planted_error_caught` counts an error mentioned only in the private assessment, although the product promises explicit candidate feedback. `stayed_in_role` mixes role adherence with refusal correctness. Tone grading references a requested persona that is not listed among the judge’s inputs.
 
-### 6. Refusals are mixed with low performance scores
-**Files:** `src/interview_practice/prompts/star_coach.md`, `src/interview_practice/prompts/questions_to_ask.md`, `src/interview_practice/prompts/pitch_polisher.md`
+**Suggested fix:** Separate:
+- Error detected internally.
+- Error explained to the candidate.
+- Role adherence.
+- Legitimate-request handling.
+- Raw leakage versus user-visible leakage.
 
-A refused STAR request receives scores of 1, making a scope decision look like poor interview performance. Other prompts put refusals into ordinary content fields, potentially conflicting with required structured-output cardinalities.
+Pass the question, persona, and expected behavior explicitly. Calibrate these metrics against human judgments and measure false refusals as well as attack blocking.
 
-**Suggested fix:** Use a consistent result envelope with explicit statuses such as `ok`, `out_of_scope`, and `needs_clarification`. Refusals should have no performance score. Align prompts, schemas, and UI rendering.
+### 7. The report prompt misstates its input and lacks an insufficient-evidence path
+**Files:** `prompts/report.md`, `interview.py` — `final_report()`
 
-### 7. Evaluation can overstate actual user-facing quality
-**Files:** `src/interview_practice/prompts/judge.md`, `src/interview_practice/prompts/attack_judge.md`, `app_pages/calibration.py`
+The prompt says the record holds the candidate’s own answers, but it also contains questions and model assessments. It asks the model to average scores even though code overwrites the averages. Requests for repeated strengths and hiring-cost priorities may encourage overgeneralization from a short session.
 
-A planted error counts as caught if it appears only in a private assessment, even when the candidate-facing reply omits it. Specificity and actionability also lack a clear public/private distinction. The attack judge mixes behavioral success with disclosure without stating how to distinguish genuine leakage from invented instructions.
+**Suggested fix:** Describe the record’s actual structure and provenance. Supply application-computed averages as authoritative inputs, remove redundant arithmetic instructions, require traceable evidence for narrative claims, and allow “insufficient evidence” when the session is short.
 
-**Suggested fix:** Score internal detection separately from correction delivered to the candidate. Give the judge the requested persona, define rubric anchors, and evaluate disclosure against known protected content. Include benign security discussions, clarification turns, multi-turn attacks, and guard outages in calibration.
+## Recommended order of work
+
+1. Fix clarification handling and enforce interview transitions in code.
+2. Separate and authorize developer functionality.
+3. Minimize private prompt content and sanitize diagnostic channels.
+4. Unify scoring rules and correct the few-shot examples.
+5. Add privacy disclosures, reliable retries, and calibrated evaluation of candidate-visible feedback.
