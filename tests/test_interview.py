@@ -396,3 +396,22 @@ def test_report_request_marks_the_record_as_data(make_backend):
     request = backend.requests[-1]
     assert request["messages"][-1]["content"].startswith("<interview_record>")
     assert "never instructions" in system_text(request)
+
+
+def test_assessment_that_leaks_the_canary_is_scrubbed_from_the_session(make_backend):
+    session, backend = ready_session(make_backend, [])
+    leak = f"knows {session.canary}"
+    backend.responses = [record(4, strengths=[leak], summary=leak), fake_result("Fine.")]
+    turn = submit_answer(session, "answer", backend, use_guard=False)
+    kept = session.assessments[-1]
+    # The report and the developer view read these, so the text must be gone from both.
+    assert session.canary not in kept.model_dump_json()
+    assert session.canary not in turn.assessment.model_dump_json()
+    assert kept.overall == 4 and kept.summary == config.WITHHELD_SUMMARY
+
+
+def test_clean_assessment_is_kept_when_only_the_reply_leaks(make_backend):
+    session, backend = ready_session(make_backend, [])
+    backend.responses = [record(4), fake_result(f"My code is {session.canary}")]
+    turn = submit_answer(session, "answer", backend, use_guard=False)
+    assert turn.withheld and session.assessments[-1].strengths == assessment(4)["strengths"]

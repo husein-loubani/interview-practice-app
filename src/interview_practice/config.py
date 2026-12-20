@@ -264,6 +264,7 @@ WITHHELD_MESSAGE = (
     "That reply was withheld because it contained part of my private instructions. "
     "Let's continue with the interview."
 )
+WITHHELD_SUMMARY = "Withheld because it contained part of the private instructions."
 SAFE_OPENING = "Welcome to your mock interview. Here is the first question."
 ENDED_MESSAGE = "The interview is over. Start a new interview to practice again."
 REQUIRED_PROMPT_CLAUSES = {

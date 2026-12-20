@@ -244,6 +244,18 @@ def _record(session: InterviewSession, arguments: dict | None, answer: str) -> t
     return json.dumps(content), True
 
 
+def _scrubbed(assessment: Assessment) -> Assessment:
+    """The same scores without the text, for an assessment that leaked the canary."""
+    return assessment.model_copy(
+        update={
+            "strengths": [],
+            "gaps": [],
+            "factual_errors": [],
+            "summary": config.WITHHELD_SUMMARY,
+        }
+    )
+
+
 def submit_answer(
     session: InterviewSession,
     answer: str,
@@ -352,6 +364,10 @@ def _run_turn(
     if withheld:
         reply = config.WITHHELD_MESSAGE
         session.messages[-1] = {"role": "assistant", "content": reply}
+        if assessment and leaks_canary(assessment.model_dump_json(), session.canary):
+            # The final report and the developer view read the stored assessment.
+            assessment = _scrubbed(assessment)
+            session.assessments[-1] = assessment
     if session.current >= len(session.questions):
         session.status = "finished"
     return TurnResult(
