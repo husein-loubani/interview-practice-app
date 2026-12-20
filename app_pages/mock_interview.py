@@ -204,7 +204,7 @@ def scoreboard(session) -> None:
     ui.cost_caption(session.spend_usd, session.tokens)
     model = ui.backend().catalog.get(session.model_id)
     st.caption(f"Model: {model.label if model else session.model_id}")
-    if session.status == "asking" and session.assessments:
+    if session.status == "asking":
         st.button(
             "End the interview",
             key="end_interview",

@@ -253,7 +253,7 @@ def test_polished_pitch_keeps_the_text_it_was_made_from(patched_app, fake):
     pitch.set_value("A completely different pitch").run()
     page = " ".join(item.value for item in at.markdown)
     assert "First draft of my pitch" in page and not at.exception
-    assert any("edited" in item.value for item in at.caption)
+    assert any(ui.STALE_NOTE in item.value for item in at.caption)
 
 
 def test_candidate_can_end_the_interview_and_still_get_a_report(patched_app, fake):
@@ -271,3 +271,35 @@ def test_candidate_can_end_the_interview_and_still_get_a_report(patched_app, fak
     at.button(key="end_interview").click().run()
     assert not at.exception and any(button.key == "final_report" for button in at.button)
     assert any("ended the interview" in item.value for item in at.success)
+
+
+def test_interview_can_be_ended_before_the_first_answer(patched_app, fake):
+    fake.responses = [
+        fake_result(json.dumps({"questions": [question("Q1?")] * 5})),
+        fake_result("Welcome! First question: Q1?"),
+    ]
+    at = patched_app
+    at.button(key="generate_questions").click().run()
+    at.button(key="start_interview").click().run()
+    at.button(key="end_interview").click().run()
+    assert not at.exception and any("no report" in item.value for item in at.info)
+
+
+def test_guidelines_say_when_they_belong_to_another_choice(patched_app, fake):
+    rubric = {
+        "round_type": "technical",
+        "criteria": [
+            {
+                "name": "Retrieval",
+                "what_good_looks_like": "Explains trade-offs",
+                "anchors": [{"level": 1, "description": "vague"}],
+            }
+        ],
+        "red_flags": ["Cannot explain embeddings"],
+    }
+    fake.responses = [fake_result(json.dumps(rubric))]
+    at = patched_app.switch_page("app_pages/guidelines.py").run()
+    next(button for button in at.button if button.label == "Write the guidelines").click().run()
+    assert not any(ui.STALE_NOTE in item.value for item in at.caption)
+    at.radio[0].set_value("behavioral").run()
+    assert any(ui.STALE_NOTE in item.value for item in at.caption) and not at.exception

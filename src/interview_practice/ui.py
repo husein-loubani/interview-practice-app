@@ -179,7 +179,7 @@ class Kept:
         return tuple(current) != self.inputs
 
 
-STALE_NOTE = "You edited the text since this result was written. Run it again to update it."
+STALE_NOTE = "You changed the inputs since this result was written. Run it again to update it."
 
 
 def fallback_notice(refused_model: str, serving_model: str) -> str:

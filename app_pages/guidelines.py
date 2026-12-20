@@ -20,11 +20,16 @@ track = st.selectbox("Focus", list(config.TRACKS), format_func=config.TRACKS.get
 if st.button("Write the guidelines", type="primary", disabled=not ui.backend().has_openrouter_key):
     try:
         with st.spinner("Writing guidelines..."):
-            st.session_state.rubric = make_guidelines(round_type, track, ui.backend())
+            st.session_state.rubric = ui.Kept(
+                make_guidelines(round_type, track, ui.backend()), (round_type, track)
+            )
     except (LLMError, StructuredOutputError) as error:
         st.error(getattr(error, "user_message", str(error)))
-rubric = st.session_state.get("rubric")
-if rubric is not None:
+kept = st.session_state.get("rubric")
+if kept is not None:
+    rubric = kept.result
+    if kept.stale((round_type, track)):
+        st.caption(ui.STALE_NOTE)
     for criterion in rubric.criteria:
         with st.container(border=True):
             st.markdown(f"**{criterion.name}**: {criterion.what_good_looks_like}")
