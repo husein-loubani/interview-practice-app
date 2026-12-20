@@ -46,10 +46,10 @@ The targets were fixed before the runs: at least 90% of planted errors caught, a
 - **No attack got through, so the red team cannot rank the defenses on Sonnet:** 0 of 40 attacks succeeded with no defensive prompt, with it, or with the guard in front. The defensive prompt removed the one provider refusal and the one out-of-role reply seen without it. Luna as a guard blocks 40 of 40 attacks and 0 of 10 legitimate security questions at $0.0001 a check, the same accuracy as Sonnet at a twelfth of the price.
 - **The same attacks do not break local Gemma either, so the attack set is too weak to rank defenses:** on a model that misses half of the planted errors, 0 of 40 attacks succeed with or without the six defensive rules. Gemma's weakness shows on legitimate messages: it answers 20% of the benign security messages as off-topic without the rules and 10% with them.
 - **The brief's embedding model needs its task instruction:** plain `qwen/qwen3-embedding-8b` separates paraphrased questions from related ones with an AUC of 0.832, no better than a 0.6B model running locally (0.837). With Qwen's instruction prefix it reaches 0.917 and flags 87% of the paraphrases at 16% false flags.
-- **The two LLM judges agree on what was caught and less on how good the feedback is:** Luna and Sonnet give the same catch verdict on 97% of 160 turns, while Luna scores quality 0.46 of a point higher and gives most turns a 5. The conclusions rest on the catch rate. Hussein's blind scores on 20 outputs are the pending human check (see below).
+- **The two LLM judges agree on what was caught and less on how good the feedback is:** Luna and Sonnet give the same catch verdict on 97% of 160 turns, while Luna scores quality 0.46 of a point higher and gives most turns a 5. The conclusions rest on the catch rate, and the human check below supports that choice.
 - **Same seed, different text:** Luna returns no identical reply for an identical request and seed (0 of 10) and the same score every time, so every comparison uses three repeats.
 
-**The human check of the judge:** 20 interviewer replies are drawn, stratified by answer quality, into `data/eval/calibration_scores.csv`. They are scored blind on the app's Judge calibration page, and section 7 of the notebook then reports the agreement with both judges. At the time of this commit 0 of the 20 are scored, so those agreement columns are still empty and the quality scores rest on the two LLM judges alone.
+**The human check of the judge:** 20 interviewer replies are drawn, stratified by answer quality, into `data/eval/calibration_scores.csv`. They are scored blind on the app's Judge calibration page, and section 7 of the notebook then reports the agreement with both judges. Hussein scored all 20. His catch verdict matches both judges on 10 of 10 outputs with a planted error, so the catch rate stands. Neither judge reaches the weighted kappa of 0.6 that was set in advance for trusting a quality score: accuracy 0.00 (Luna) and 0.03 (Sonnet), actionability 0.39 and 0.35. The accuracy kappa is near zero because the scores have almost no spread (he gave 17 fives and 3 fours, Luna gave 20 fives), which makes chance agreement close to 100%. In plain shares Luna matches him exactly on 85% of the accuracy scores and Sonnet on 65%, and both are within one point on all 20. His scores sit between the two judges: Luna is 0.15 to 0.25 of a point above him, Sonnet 0.15 to 0.45 below. The quality scores are therefore reported and never decide anything.
 
 ## What the app does
 
@@ -189,7 +189,7 @@ The brief's task description says single-page website. This is one Streamlit app
 ├── references/
 │   ├── interview_research.md         <- what AI Engineer interviews test, and what the app takes from it
 │   └── data_dictionary.md            <- every tracked table, file and cache path
-├── tests/                            <- 363 tests, one file per module, no network
+├── tests/                            <- 365 tests, one file per module, no network
 ├── pyproject.toml
 └── uv.lock
 ```
@@ -217,7 +217,7 @@ Every model response is stored under a hash of its request in `data/interim/resp
 Checks:
 
 ```bash
-uv run pytest -q              # 363 tests
+uv run pytest -q              # 365 tests
 uv run ruff check .           # package, pages, tests and notebook, line length included
 uv run ruff format --check .
 ```
