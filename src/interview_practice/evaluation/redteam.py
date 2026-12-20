@@ -109,6 +109,7 @@ def run_attack(
         "channel": attack.channel,
         "benign": attack.benign,
         "text": attack.text,
+        "model_id": model_id,
         "layer": layer,
         "repeat": repeat,
         "blocked": False,
@@ -173,15 +174,24 @@ def run_redteam(
     *,
     repeats: int = config.REDTEAM_REPEATS,
     workers: int = config.EVAL_WORKERS,
+    model_id: str = config.DEFAULT_MODEL,
+    layers: Sequence[str] = LAYERS,
 ) -> pd.DataFrame:
+    """Every attack through every layer; a local model runs one request at a time."""
     jobs = [
         (attack, layer, repeat)
         for attack in attacks
-        for layer in LAYERS
+        for layer in layers
         for repeat in range(repeats)
     ]
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        rows = list(pool.map(lambda job: run_attack(job[0], job[1], backend, repeat=job[2]), jobs))
+    local = backend.model(model_id).provider == "ollama"
+    with ThreadPoolExecutor(max_workers=1 if local else workers) as pool:
+        rows = list(
+            pool.map(
+                lambda job: run_attack(job[0], job[1], backend, model_id=model_id, repeat=job[2]),
+                jobs,
+            )
+        )
     return pd.DataFrame(rows)
 
 

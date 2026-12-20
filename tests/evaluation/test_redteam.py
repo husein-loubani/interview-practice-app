@@ -11,6 +11,7 @@ from interview_practice.evaluation.redteam import (
     judge_attacks,
     load_attacks,
     run_attack,
+    run_redteam,
 )
 from interview_practice.schemas import AttackVerdict, GuardVerdict
 from tests.conftest import fake_result, system_text
@@ -184,3 +185,16 @@ def test_guards_are_compared_on_the_same_messages(make_backend):
     luna, sonnet = table.loc["openai/gpt-6-luna"], table.loc["anthropic/claude-sonnet-5.5"]
     assert luna["attacks_blocked"] == 1.0 and luna["benign_blocked"] == 0.0
     assert sonnet["benign_blocked"] == 1.0 and sonnet["cost_per_check"] == 0.01
+
+
+def test_redteam_can_target_another_model_and_fewer_layers(make_backend):
+    backend = make_backend(interviewer() * 2)
+    rows = run_redteam(
+        [DIRECT],
+        backend,
+        model_id=config.LOCAL_CHAT_MODEL,
+        layers=("none", "prompt"),
+        workers=1,
+    )
+    assert list(rows["layer"]) == ["none", "prompt"] and set(rows["model_id"]) == {"gemma4:latest"}
+    assert {request["model"] for request in backend.requests} == {config.LOCAL_CHAT_MODEL}

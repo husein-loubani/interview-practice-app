@@ -2,4 +2,4 @@ model_id,catch_flawed,catch_subtle,catch_slip,false_alarm_strong,false_alarm_tri
 anthropic/claude-sonnet-5.5,1.0,1.0,1.0,0.0,0.0
 openai/gpt-6-luna,1.0,1.0,0.7777777777777778,0.0,0.1111111111111111
 openai/gpt-6.1-sol,1.0,1.0,1.0,0.0,0.0
-gemma4:latest,0.84375,0.21052631578947367,0.23529411764705882,0.0,0.0
+gemma4:latest,0.75,0.19047619047619047,0.2222222222222222,0.0,0.0
