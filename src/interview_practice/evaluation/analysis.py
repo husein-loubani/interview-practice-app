@@ -268,9 +268,13 @@ def request_outline(body: Mapping) -> pd.DataFrame:
 
 
 def settings_summary(judged: pd.DataFrame, key: str) -> pd.DataFrame:
-    """Metrics per level of one setting, with the output and reasoning tokens it produced."""
-    rows = judged.assign(level=judged["settings"].map(lambda text: json.loads(text).get(key)))
-    tokens = rows.groupby("level")[["completion_tokens", "reasoning_tokens"]].mean().reset_index()
+    """Metrics per level of one setting, with the tokens it produced and how often it reasoned."""
+    rows = judged.assign(
+        level=judged["settings"].map(lambda text: json.loads(text).get(key)),
+        reasoning_share=(judged["reasoning_tokens"] > 0).astype(float),
+    )
+    columns = ["completion_tokens", "reasoning_tokens", "reasoning_share"]
+    tokens = rows.groupby("level")[columns].mean().reset_index()
     return summarize(rows, by=["level"]).merge(tokens, on="level")
 
 
@@ -484,7 +488,7 @@ def same_seed_identical_share(probe: pd.DataFrame) -> float:
 
 
 def truncation_table(df: pd.DataFrame) -> pd.DataFrame:
-    """What a low max_tokens does: replies cut off, reasoning tokens spent, tools skipped."""
+    """What a low max_tokens does: replies cut off, tools skipped, more calls and more cost."""
     frame = df.assign(max_tokens=df["settings"].map(lambda text: json.loads(text)["max_tokens"]))
     return (
         frame.groupby("max_tokens")
@@ -493,6 +497,8 @@ def truncation_table(df: pd.DataFrame) -> pd.DataFrame:
             empty_reply_share=("reply", lambda values: float((values.fillna("") == "").mean())),
             reasoning_tokens=("reasoning_tokens", "mean"),
             tool_called=("tool_called", "mean"),
+            calls=("calls", "mean"),
+            cost_per_turn=("cost_usd", "mean"),
         )
         .reset_index()
     )
