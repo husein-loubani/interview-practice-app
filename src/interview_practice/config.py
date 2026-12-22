@@ -16,7 +16,6 @@ FIGURES_DIR = REPORTS_DIR / "figures"
 RESPONSE_CACHE_DIR = INTERIM_DIR / "responses"
 SPEND_LEDGER_PATH = INTERIM_DIR / "spend.jsonl"
 EMBEDDING_CACHE_DIR = INTERIM_DIR / "embeddings"
-CHROMA_DIR = INTERIM_DIR / "question_memory"
 CATALOG_PATH = INTERIM_DIR / "openrouter_models.json"
 EVAL_CASES_PATH = EVAL_DIR / "cases.jsonl"
 QUESTION_PAIRS_PATH = EVAL_DIR / "question_pairs.jsonl"
@@ -35,6 +34,7 @@ OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 OPENROUTER_MODELS_URL = f"{OPENROUTER_BASE_URL}/models"
 OPENROUTER_DECISIONS_URL = f"{OPENROUTER_BASE_URL}/decisions"
 OPENROUTER_KEY_ENV = "OPENROUTER_API_KEY"
+LANGFUSE_ENV = ("LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY")
 OLLAMA_BASE_URL = "http://localhost:11434/v1"
 OLLAMA_TAGS_URL = "http://localhost:11434/api/tags"
 # Ollama ignores the key, but the OpenAI client refuses to start without one.
@@ -417,8 +417,12 @@ PII_MIN_SCORE = 0.4
 PROFILE_HOSTS = ("linkedin.com", "github.com", "gitlab.com", "xing.com", "facebook.com", "x.com/")
 
 # Question memory
-# Vectors from different embedding models cannot share a collection (other dimensions,
-# other similarity scale, other instruction), so the name carries the model and the mode.
+DATABASE_URL_ENV = "DATABASE_URL"
+# The development database of docker-compose.yml.
+DEFAULT_DATABASE_URL = "postgresql://interview:interview@localhost:5433/interview"
+DATABASE_CONNECT_TIMEOUT_S = 2
+# Vectors from different embedding models cannot be compared (other dimensions, other
+# similarity scale, other instruction), so each row names the model and the mode it came from.
 MEMORY_COLLECTION = "asked_questions_qwen3_8b_instruct"
 MEMORY_NEIGHBORS = 3
 # A false flag costs one regenerated question; a missed repeat wastes a practice

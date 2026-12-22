@@ -1,0 +1,21 @@
+# The question memory and the interviews a candidate chose to keep. The app runs without it.
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: interview
+      POSTGRES_PASSWORD: interview
+      POSTGRES_DB: interview
+    ports:
+      # Bound to this computer only, since the password is a development default.
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - interview-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U interview"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  interview-db:

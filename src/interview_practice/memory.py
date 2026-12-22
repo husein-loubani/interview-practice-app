@@ -2,28 +2,44 @@
 A persistent memory of asked questions, so a new interview avoids paraphrased repeats.
 
 Exact string matching misses "Explain RAG" against "What is retrieval-augmented
-generation?", so each question is embedded with the Qwen3 embedding model
-and stored in a Chroma collection with cosine distance. A new question whose
-nearest stored neighbor is more similar than the threshold counts as a repeat.
+generation?", so each question is embedded with the Qwen3 embedding model and stored in
+PostgreSQL through the pgvector extension. A new question whose nearest stored neighbor is
+more similar than the threshold counts as a repeat. The search compares with every row
+instead of using an approximate index: pgvector's indexes stop at 4,000 dimensions and the
+8B model has 4,096, and a full scan over a few thousand questions takes milliseconds and
+never misses the nearest one.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-import chromadb
 import numpy as np
 import pandas as pd
+import psycopg
+from pgvector.psycopg import register_vector
 from sklearn.metrics import roc_curve
 
 from interview_practice import config
 from interview_practice.llm import LLMError
 
 Embedder = Callable[[list[str]], np.ndarray]
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS asked_questions (
+    collection text NOT NULL,
+    id text NOT NULL,
+    question text NOT NULL,
+    track text NOT NULL,
+    embedding vector NOT NULL,
+    asked_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (collection, id)
+)
+"""
 
 
 @dataclass
@@ -41,74 +57,87 @@ def _question_id(text: str) -> str:
 
 
 class QuestionMemory:
-    """Chroma collection of asked questions; switches itself off if embedding fails."""
+    """Asked questions in PostgreSQL. Without the database or the embeddings it stays quiet.
 
-    def __init__(self, path: Path, embed: Embedder) -> None:
+    Every operation opens its own connection, so the memory comes back by itself after the
+    database was stopped and started again.
+    """
+
+    def __init__(
+        self, url: str, embed: Embedder, *, collection: str = config.MEMORY_COLLECTION
+    ) -> None:
+        self.url = url
         self.embed = embed
-        self.available = True
-        client = chromadb.PersistentClient(path=str(path))
-        self.collection = client.get_or_create_collection(
-            name=config.MEMORY_COLLECTION,
-            embedding_function=None,
-            configuration={"hnsw": {"space": "cosine"}},
-        )
-        self._client = client
+        self.collection = collection
+
+    @contextmanager
+    def _connect(self) -> Iterator[psycopg.Connection]:
+        with psycopg.connect(
+            self.url, autocommit=True, connect_timeout=config.DATABASE_CONNECT_TIMEOUT_S
+        ) as connection:
+            connection.execute("CREATE EXTENSION IF NOT EXISTS vector")
+            register_vector(connection)
+            connection.execute(SCHEMA)
+            yield connection
+
+    @property
+    def available(self) -> bool:
+        try:
+            with self._connect():
+                return True
+        except psycopg.Error:
+            return False
 
     def _vectors(self, texts: list[str]) -> np.ndarray | None:
-        if not self.available:
-            return None
         try:
-            return np.asarray(self.embed(texts), dtype=float)
+            return np.asarray(self.embed(texts), dtype=np.float32)
         except LLMError:
-            self.available = False
             return None
 
     def count(self) -> int:
-        return self.collection.count()
+        with self._connect() as connection:
+            query = "SELECT count(*) FROM asked_questions WHERE collection = %s"
+            return connection.execute(query, (self.collection,)).fetchone()[0]
 
     def add(self, questions: Sequence[str], *, track: str) -> None:
-        unique = list(dict.fromkeys(question.strip() for question in questions if question.strip()))
-        if not unique:
-            return
-        vectors = self._vectors(unique)
+        unique = {_question_id(text): text.strip() for text in questions if text.strip()}
+        vectors = self._vectors(list(unique.values())) if unique else None
         if vectors is None:
             return
-        self.collection.upsert(
-            ids=[_question_id(question) for question in unique],
-            embeddings=vectors.tolist(),
-            documents=unique,
-            metadatas=[{"track": track} for _ in unique],
-        )
+        rows = [
+            (self.collection, key, text, track, vector)
+            for (key, text), vector in zip(unique.items(), vectors, strict=True)
+        ]
+        with self._connect() as connection, connection.cursor() as cursor:
+            cursor.executemany(
+                "INSERT INTO asked_questions (collection, id, question, track, embedding) "
+                "VALUES (%s, %s, %s, %s, %s) "
+                "ON CONFLICT (collection, id) DO UPDATE SET asked_at = now()",
+                rows,
+            )
 
     def nearest(self, question: str, k: int = config.MEMORY_NEIGHBORS) -> list[Match]:
-        if self.count() == 0:
-            return []
         vectors = self._vectors([question])
         if vectors is None:
             return []
-        result = self.collection.query(
-            query_embeddings=vectors.tolist(),
-            n_results=min(k, self.count()),
-            include=["documents", "distances"],
-        )
-        return [
-            Match(text=document, similarity=1.0 - distance)
-            for document, distance in zip(
-                result["documents"][0], result["distances"][0], strict=True
-            )
-        ]
+        with self._connect() as connection:
+            rows = connection.execute(
+                # <=> is the cosine distance.
+                "SELECT question, 1 - (embedding <=> %s) FROM asked_questions "
+                "WHERE collection = %s ORDER BY embedding <=> %s LIMIT %s",
+                (vectors[0], self.collection, vectors[0], k),
+            ).fetchall()
+        return [Match(text, float(similarity)) for text, similarity in rows]
 
     def is_duplicate(self, question: str, threshold: float = config.DUPLICATE_THRESHOLD) -> bool:
         matches = self.nearest(question, k=1)
         return bool(matches) and matches[0].similarity >= threshold
 
     def clear(self) -> None:
-        self._client.delete_collection(config.MEMORY_COLLECTION)
-        self.collection = self._client.get_or_create_collection(
-            name=config.MEMORY_COLLECTION,
-            embedding_function=None,
-            configuration={"hnsw": {"space": "cosine"}},
-        )
+        with self._connect() as connection:
+            connection.execute(
+                "DELETE FROM asked_questions WHERE collection = %s", (self.collection,)
+            )
 
 
 def load_pairs(path: Path = config.QUESTION_PAIRS_PATH) -> pd.DataFrame:

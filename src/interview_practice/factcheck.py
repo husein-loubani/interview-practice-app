@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import date
 from typing import Literal
@@ -28,6 +27,7 @@ from interview_practice.schemas import (
     response_format_for,
 )
 from interview_practice.texts import load_prompt, wrap_untrusted
+from interview_practice.tracing import parallel_map
 
 Verdict = Literal["supported", "refuted", "unsure"]
 SEARCH_TOOL = {"type": "openrouter:web_search", "parameters": dict(config.SEARCH_PARAMETERS)}
@@ -138,5 +138,4 @@ def check_corrections(corrections: Sequence[str], backend: Backend) -> list[Fact
 
     if not corrections:
         return []
-    with ThreadPoolExecutor(max_workers=config.FACT_CHECK_WORKERS) as pool:
-        return list(pool.map(check, corrections))
+    return parallel_map(check, corrections, workers=config.FACT_CHECK_WORKERS)

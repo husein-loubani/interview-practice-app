@@ -27,7 +27,7 @@ import httpx
 import numpy as np
 import openai
 
-from interview_practice import config
+from interview_practice import config, tracing
 from interview_practice.cache import ResponseCache, request_key
 from interview_practice.catalog import (
     CatalogError,
@@ -395,6 +395,18 @@ class Backend:
             raise LLMError(f"Model {model_id} is not available right now.") from error
 
     def complete(self, request: dict, *, repeat: int = 0) -> LLMResult:
+        with tracing.model_call(request["model"], request["messages"]) as observation:
+            result = self._complete(request, repeat)
+            tracing.record(
+                observation,
+                output=result.message,
+                cost_usd=result.cost_usd,
+                input_tokens=result.prompt_tokens,
+                output_tokens=result.completion_tokens,
+            )
+        return result
+
+    def _complete(self, request: dict, repeat: int) -> LLMResult:
         model = self.model(request["model"])
         if self.private and model.provider == "openrouter":
             request = {**request, "provider": dict(config.PRIVATE_PROVIDER_PREFERENCES)}
@@ -440,6 +452,12 @@ class Backend:
 
     def decide(self, request: dict) -> DecisionResult:
         """Send one request to OpenRouter's Decisions API, which the OpenAI SDK does not cover."""
+        with tracing.model_call(request["model"], request["state"]) as observation:
+            result = self._decide(request)
+            tracing.record(observation, output=result.answers, cost_usd=result.cost_usd)
+        return result
+
+    def _decide(self, request: dict) -> DecisionResult:
         preferences = (
             config.PRIVATE_PROVIDER_PREFERENCES if self.private else config.PROVIDER_PREFERENCES
         )

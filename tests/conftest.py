@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
+import psycopg
 import pytest
 
 from interview_practice import config
@@ -153,3 +155,16 @@ def make_backend(catalog):
         return FakeBackend(responses, catalog, **kwargs)
 
     return build
+
+
+@pytest.fixture(scope="session")
+def database_url() -> str:
+    """The development database. Tests that need it are skipped without one, except in CI."""
+    url = os.environ.get(config.DATABASE_URL_ENV, config.DEFAULT_DATABASE_URL)
+    try:
+        psycopg.connect(url, connect_timeout=2).close()
+    except psycopg.OperationalError:
+        if os.environ.get("CI"):
+            raise
+        pytest.skip("PostgreSQL is not running: docker compose up -d")
+    return url

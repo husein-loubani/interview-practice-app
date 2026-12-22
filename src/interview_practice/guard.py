@@ -14,7 +14,6 @@ parts, so one hostile sentence is not diluted by a page of ordinary text around 
 from __future__ import annotations
 
 from collections.abc import Mapping
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Literal
 
@@ -27,6 +26,7 @@ from interview_practice.schemas import (
     response_format_for,
 )
 from interview_practice.texts import load_prompt, wrap_untrusted
+from interview_practice.tracing import parallel_map
 
 Action = Literal["allow", "rephrase", "block"]
 
@@ -153,16 +153,11 @@ def document_parts(text: str, size: int = config.GUARD_PART_CHARS) -> list[str]:
 
 def check_document(text: str, backend: Backend) -> GuardDecision:
     """The riskiest part decides for the whole document; the cost covers every part."""
-    parts = document_parts(text)
-    with ThreadPoolExecutor(max_workers=config.GUARD_WORKERS) as pool:
-        decisions = list(
-            pool.map(
-                lambda part: _with_backup(
-                    part, config.DOCUMENT_KINDS, config.DOCUMENT_QUESTION, backend
-                ),
-                parts,
-            )
-        )
+    decisions = parallel_map(
+        lambda part: _with_backup(part, config.DOCUMENT_KINDS, config.DOCUMENT_QUESTION, backend),
+        document_parts(text),
+        workers=config.GUARD_WORKERS,
+    )
     worst = max(decisions, key=lambda decision: decision.risk)
     return GuardDecision(
         worst.action,

@@ -1,5 +1,6 @@
 import hashlib
 import re
+from uuid import uuid4
 
 import numpy as np
 import pytest
@@ -31,46 +32,63 @@ def failing_embed(texts):
     raise LLMError("Ollama is down")
 
 
-def test_duplicate_detected(tmp_path):
-    memory = QuestionMemory(tmp_path, fake_embed)
+@pytest.fixture
+def memory(database_url):
+    store = QuestionMemory(database_url, fake_embed, collection=f"test_{uuid4().hex}")
+    yield store
+    store.clear()
+
+
+def test_duplicate_detected(memory):
     memory.add(["What is retrieval augmented generation?"], track="rag")
     assert memory.is_duplicate("What is retrieval augmented generation?", threshold=0.9)
-
-
-def test_different_question_not_duplicate(tmp_path):
-    memory = QuestionMemory(tmp_path, fake_embed)
-    memory.add(["What is retrieval augmented generation?"], track="rag")
     assert not memory.is_duplicate("How do you monitor latency in production?", threshold=0.9)
 
 
-def test_persists_across_instances(tmp_path):
-    QuestionMemory(tmp_path, fake_embed).add(["Explain beam search"], track="llm")
-    match = QuestionMemory(tmp_path, fake_embed).nearest("Explain beam search")[0]
-    assert match.text == "Explain beam search" and match.similarity > 0.99
+def test_nearest_first_and_at_most_k(memory):
+    memory.add(["Explain beam search", "Explain greedy search", "What is a token?"], track="llm")
+    matches = memory.nearest("Explain beam search", k=2)
+    assert [match.text for match in matches] == ["Explain beam search", "Explain greedy search"]
+    assert matches[0].similarity == pytest.approx(1.0) and matches[1].similarity < 0.99
 
 
-def test_same_question_stored_once(tmp_path):
-    memory = QuestionMemory(tmp_path, fake_embed)
-    memory.add(["Explain beam search", "Explain beam search"], track="llm")
+def test_persists_across_instances(memory):
     memory.add(["Explain beam search"], track="llm")
+    again = QuestionMemory(memory.url, fake_embed, collection=memory.collection)
+    assert again.nearest("Explain beam search")[0].text == "Explain beam search"
+
+
+def test_collections_do_not_mix(memory):
+    # Vectors of another embedding model can have another length, which pgvector refuses to compare.
+    other = QuestionMemory(
+        memory.url, lambda texts: np.ones((len(texts), 3)), collection=memory.collection + "_b"
+    )
+    other.add(["Explain beam search"], track="llm")
+    memory.add(["What is a token?"], track="llm")
+    assert [match.text for match in memory.nearest("Explain beam search")] == ["What is a token?"]
+    other.clear()
     assert memory.count() == 1
 
 
-def test_empty_memory_has_no_matches(tmp_path):
-    assert QuestionMemory(tmp_path, fake_embed).nearest("anything") == []
+def test_same_question_stored_once(memory):
+    memory.add(["Explain beam search", "explain  Beam search"], track="llm")
+    memory.add(["Explain beam search", " "], track="llm")
+    assert memory.count() == 1
 
 
-def test_clear(tmp_path):
-    memory = QuestionMemory(tmp_path, fake_embed)
-    memory.add(["Explain beam search"], track="llm")
-    memory.clear()
-    assert memory.count() == 0
+def test_empty_memory_has_no_matches(memory):
+    assert memory.available and memory.nearest("anything") == []
 
 
-def test_memory_unavailable_when_embedder_fails(tmp_path):
-    memory = QuestionMemory(tmp_path, failing_embed)
+def test_failed_embeddings_leave_the_interview_alone(database_url):
+    memory = QuestionMemory(database_url, failing_embed, collection="test_failing")
     memory.add(["x"], track="rag")
-    assert not memory.available and not memory.is_duplicate("x") and memory.nearest("x") == []
+    assert not memory.is_duplicate("x") and memory.nearest("x") == []
+
+
+def test_unavailable_without_a_database():
+    url = "postgresql://nobody@localhost:1/none"
+    assert not QuestionMemory(url, fake_embed).available
 
 
 def test_exact_match_rate():
