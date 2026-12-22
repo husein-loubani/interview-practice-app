@@ -1,9 +1,9 @@
 """
 The job-ad preparation plan, built as a LangChain chain, and interviewer guidelines.
 
-The chain is `prompt | ChatOpenAI(...).with_structured_output(InterviewPlan)`:
-the prompt template wraps the job ad and CV in delimiters, the model points at
-OpenRouter, and the structured-output wrapper returns a validated InterviewPlan.
+The chain is `prompt | model call | parser`: the prompt template wraps the job ad and
+CV in delimiters, the model step asks for a strict JSON schema, and the parser returns
+a validated InterviewPlan.
 """
 
 from __future__ import annotations
@@ -11,12 +11,12 @@ from __future__ import annotations
 from string import Template
 from typing import Literal
 
+from langchain_core.prompt_values import ChatPromptValue
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.runnables import Runnable, RunnableLambda
-from langchain_openai import ChatOpenAI
 
 from interview_practice import config
-from interview_practice.llm import Backend, ModelRefusedError, send
+from interview_practice.llm import Backend, send
 from interview_practice.schemas import (
     InterviewPlan,
     InterviewRubric,
@@ -45,43 +45,30 @@ def prep_prompt() -> Runnable:
     return RunnableLambda(_delimited) | template
 
 
-def prep_model(model_id: str, api_key: str) -> ChatOpenAI:
-    return ChatOpenAI(
-        model=model_id,
-        base_url=config.OPENROUTER_BASE_URL,
-        api_key=api_key,
-        max_tokens=config.REPORT_SETTINGS["max_tokens"],
-        reasoning_effort=config.REPORT_SETTINGS["reasoning_effort"],
-        extra_body={"provider": dict(config.PROVIDER_PREFERENCES)},
-        timeout=config.REQUEST_TIMEOUT_S,
-    )
+def build_prep_chain(model_id: str, backend: Backend) -> Runnable:
+    """Prompt, model call and validation as one chain.
 
-
-def with_refusal_fallback(primary: Runnable, backup: Runnable | None) -> Runnable:
-    """Run `backup` when `primary` was refused.
-
-    A safety-classifier refusal carries no JSON, so LangChain's structured-output parser
-    either raises or returns nothing. Both count as a failed first attempt.
+    The model step goes through the app's own backend, so this page has the same privacy
+    routing, refusal fallback and spend record as every other one.
     """
 
-    def require_plan(plan: InterviewPlan | None) -> InterviewPlan:
-        if plan is None:
-            raise ModelRefusedError("", [])
-        return plan
+    def ask(prompt: ChatPromptValue) -> str:
+        messages = [
+            {"role": "system" if message.type == "system" else "user", "content": message.content}
+            for message in prompt.to_messages()
+        ]
+        return send(
+            backend,
+            model_id,
+            messages,
+            config.REPORT_SETTINGS,
+            response_format=response_format_for(InterviewPlan),
+        ).text
 
-    checked = primary | RunnableLambda(require_plan)
-    return checked.with_fallbacks([backup]) if backup is not None else checked
-
-
-def build_prep_chain(model_id: str, api_key: str) -> Runnable:
-    def structured(chosen: str) -> Runnable:
-        return prep_model(chosen, api_key).with_structured_output(
-            InterviewPlan, method="json_schema", strict=True
-        )
-
-    backup = config.REFUSAL_FALLBACKS.get(model_id)
-    return prep_prompt() | with_refusal_fallback(
-        structured(model_id), structured(backup) if backup else None
+    return (
+        prep_prompt()
+        | RunnableLambda(ask)
+        | RunnableLambda(lambda text: parse_structured(InterviewPlan, text))
     )
 
 

@@ -12,14 +12,23 @@ from __future__ import annotations
 
 import copy
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Literal
 
 from pydantic import ValidationError
 
 from interview_practice import config
-from interview_practice.llm import Backend, LLMResult, ModelRefusedError, send, without_reasoning
+from interview_practice.calculator import CALCULATE_TOOL, CALCULATOR, CalculatorError, calculate
+from interview_practice.factcheck import FactCheck, check_corrections
+from interview_practice.llm import (
+    Backend,
+    LLMError,
+    LLMResult,
+    ModelRefusedError,
+    send,
+    without_reasoning,
+)
 from interview_practice.memory import QuestionMemory
 from interview_practice.prompting import (
     InterviewContext,
@@ -72,7 +81,10 @@ TURN_STATE = (
     "spend_usd",
     "tokens",
     "clarifications",
+    "fact_checks",
 )
+# What a turn is doing, for a page that shows progress.
+Progress = Callable[[str], None]
 DIMENSIONS = ("correctness", "depth", "communication", "structure")
 
 
@@ -97,6 +109,11 @@ class InterviewSession:
     # The app may fail over to a backup model; the evaluation must not, or it would
     # grade a different model than the one it names.
     allow_fallback: bool = True
+    # Both are off in the evaluated setup, which keeps its requests comparable over time.
+    use_calculator: bool = False
+    check_facts: bool = False
+    # Per scored answer, what the lookup said about each correction.
+    fact_checks: list[list[FactCheck]] = field(default_factory=list)
 
 
 @dataclass
@@ -110,6 +127,7 @@ class TurnResult:
     results: list[LLMResult] = field(default_factory=list)
     # Set when the session's model refused and another model answered the turn.
     fallback_from: str | None = None
+    fact_checks: list[FactCheck] = field(default_factory=list)
 
     @property
     def kind(self) -> str:
@@ -309,19 +327,43 @@ def _average(values: Sequence[float]) -> float:
     return round(sum(values) / len(values), 2) if values else 0.0
 
 
-def _record(session: InterviewSession, arguments: dict | None, answer: str) -> tuple[str, bool]:
-    """Validate and store an assessment; return the tool message content and success."""
-    if arguments is None:
-        return json.dumps(
-            {"recorded": False, "error": "Invalid JSON arguments; call again."}
-        ), False
-    try:
-        assessment = Assessment.model_validate(arguments)
-    except ValidationError as error:
-        problems = "; ".join(item["msg"] for item in error.errors()[:5])
-        return json.dumps({"recorded": False, "error": f"Invalid arguments: {problems}"}), False
+def _rejected(error: str) -> str:
+    return json.dumps({"recorded": False, "error": error})
+
+
+def _look_up(
+    assessment: Assessment, known: dict[str, FactCheck], backend: Backend
+) -> list[FactCheck]:
+    """The check of every correction, searching only for those not looked up this turn."""
+    new = [text for text in dict.fromkeys(assessment.factual_errors) if text not in known]
+    known.update(zip(new, check_corrections(new, backend), strict=True))
+    return [known[text] for text in assessment.factual_errors]
+
+
+def _refuted_note(checks: Sequence[FactCheck]) -> str:
+    """Sends the assessment back with the pages that contradict it."""
+    refuted = [
+        {"correction": check.correction, "source": check.url, "quote": check.quote}
+        for check in checks
+        if check.verdict == "refuted"
+    ]
+    return json.dumps(
+        {
+            "recorded": False,
+            "error": "Published sources contradict these corrections, so the candidate was right. "
+            "Assess the answer again without them and call record_assessment once more.",
+            "contradicted": refuted,
+        }
+    )
+
+
+def _store(
+    session: InterviewSession, assessment: Assessment, answer: str, checks: Sequence[FactCheck]
+) -> str:
+    """Keep the assessment, move to the next question and tell the model where it stands."""
     session.assessments.append(assessment)
     session.answers.append(answer)
+    session.fact_checks.append(list(checks))
     session.clarifications.clear()
     session.current += 1
     next_question = (
@@ -336,7 +378,70 @@ def _record(session: InterviewSession, arguments: dict | None, answer: str) -> t
         "average_overall": _average([item.overall for item in session.assessments]),
         "next_question": next_question,
     }
-    return json.dumps(content), True
+    if checks:
+        content["corrections_checked"] = [
+            {"correction": check.correction, "verdict": check.verdict, "source": check.url}
+            for check in checks
+        ]
+        content["note"] = (
+            "State a supported correction plainly. Say of an unsure one that you could not "
+            "confirm it and the candidate should look it up. Do not write out the links; the "
+            "app shows them next to your feedback."
+        )
+    return json.dumps(content)
+
+
+class _Recorder:
+    """The `record_assessment` tool for one turn: validate, look up, store."""
+
+    def __init__(self, session: InterviewSession, answer: str, backend: Backend) -> None:
+        self.session = session
+        self.answer = answer
+        self.backend = backend
+        self.checks: list[FactCheck] = []
+        self.assessment: Assessment | None = None
+        self._known: dict[str, FactCheck] = {}
+        self._sent_back = False
+
+    @property
+    def cost_usd(self) -> float:
+        return sum(check.cost_usd for check in self._known.values())
+
+    def __call__(self, arguments: dict | None, progress: Progress) -> str:
+        if self.assessment is not None:
+            return _rejected("Already recorded this turn.")
+        if arguments is None:
+            return _rejected("Invalid JSON arguments; call again.")
+        try:
+            assessment = Assessment.model_validate(arguments)
+        except ValidationError as error:
+            problems = "; ".join(item["msg"] for item in error.errors()[:5])
+            return _rejected(f"Invalid arguments: {problems}")
+        if self.session.check_facts and assessment.factual_errors:
+            progress("checking_facts")
+            spent = self.cost_usd
+            self.checks = _look_up(assessment, self._known, self.backend)
+            self.session.spend_usd += self.cost_usd - spent
+            refuted = {check.correction for check in self.checks if check.verdict == "refuted"}
+            if refuted and not self._sent_back:
+                self._sent_back = True
+                return _refuted_note(self.checks)
+            # A correction the model insists on although a source contradicts it is dropped.
+            assessment.factual_errors = [
+                text for text in assessment.factual_errors if text not in refuted
+            ]
+            self.checks = [check for check in self.checks if check.correction not in refuted]
+        else:
+            self.checks = []
+        self.assessment = assessment
+        return _store(self.session, assessment, self.answer, self.checks)
+
+
+def _calculated(arguments: dict | None) -> str:
+    try:
+        return json.dumps({"result": calculate(str((arguments or {}).get("expression", "")))})
+    except CalculatorError as error:
+        return json.dumps({"error": str(error)})
 
 
 def _scrubbed(assessment: Assessment) -> Assessment:
@@ -358,10 +463,12 @@ def submit_answer(
     *,
     use_guard: bool = True,
     repeat: int = 0,
+    progress: Progress = lambda stage: None,
 ) -> TurnResult:
     """Sort the message, then score an answer, explain a question or end the interview."""
     if session.status != "asking":
         raise ValueError(config.ENDED_MESSAGE)
+    progress("reading")
     screening = screen(
         answer,
         backend,
@@ -380,8 +487,9 @@ def submit_answer(
     session.spend_usd += screening.cost_usd
     try:
         if screening.kind == "question":
+            progress("writing")
             return _clarify(session, screening, backend)
-        return _run_turn(session, screening, backend, repeat)
+        return _run_turn(session, screening, backend, repeat, progress)
     except Exception as error:
         for name, value in snapshot.items():
             setattr(session, name, value)
@@ -392,25 +500,35 @@ def submit_answer(
 
 
 def _run_turn(
-    session: InterviewSession, screening: Screening, backend: Backend, repeat: int
+    session: InterviewSession,
+    screening: Screening,
+    backend: Backend,
+    repeat: int,
+    progress: Progress,
 ) -> TurnResult:
     session.messages.append(
         {"role": "user", "content": _answer_message(session, screening.validation.text)}
     )
     results: list[LLMResult] = []
-    assessment: Assessment | None = None
+    record = _Recorder(session, screening.validation.text, backend)
+    tools = [*TOOLS, CALCULATOR] if session.use_calculator else TOOLS
+    max_rounds = config.MAX_TOOL_ROUNDS + (
+        config.CALCULATOR_ROUNDS if session.use_calculator else 0
+    )
     forced = False
     reply = ""
     fallback_from: str | None = None
-    for round_number in range(config.MAX_TOOL_ROUNDS + 2):
+    for round_number in range(max_rounds + 2):
         settings = dict(session.settings)
         tool_choice: str | dict = "auto"
-        if forced and assessment is None:
+        out_of_calculations = session.use_calculator and round_number >= config.CALCULATOR_ROUNDS
+        if record.assessment is None and (forced or out_of_calculations):
             # Anthropic rejects a forced tool call while extended thinking is on.
             settings.pop("reasoning_effort", None)
             tool_choice = FORCED_RECORD
-        elif round_number > config.MAX_TOOL_ROUNDS:
+        elif round_number > max_rounds:
             tool_choice = "none"
+        progress("assessing" if record.assessment is None else "writing")
         try:
             result = _ask(
                 session,
@@ -418,7 +536,7 @@ def _run_turn(
                 session.messages,
                 settings=settings,
                 repeat=repeat,
-                tools=TOOLS,
+                tools=tools,
                 tool_choice=tool_choice,
             )
         except ModelRefusedError as error:
@@ -427,7 +545,7 @@ def _run_turn(
         results.append(result)
         fallback_from = fallback_from or result.fallback_from
         if not result.tool_calls:
-            if assessment is None and not forced:
+            if record.assessment is None and not forced:
                 forced = True
                 continue
             reply = result.text
@@ -435,18 +553,20 @@ def _run_turn(
             break
         session.messages.append(result.message)
         for call in result.tool_calls:
-            if call.name == RECORD_TOOL and assessment is None:
-                content, ok = _record(session, call.arguments, screening.validation.text)
-                if ok:
-                    assessment = session.assessments[-1]
-            elif call.name == RECORD_TOOL:
-                content = json.dumps({"recorded": False, "error": "Already recorded this turn."})
+            if call.name == RECORD_TOOL:
+                content = record(call.arguments, progress)
+            elif call.name == CALCULATE_TOOL and session.use_calculator:
+                content = _calculated(call.arguments)
             elif call.name == END_TOOL:
                 session.status = "finished"
                 content = json.dumps({"ended": True})
             else:
                 content = json.dumps({"error": f"Unknown tool {call.name}."})
             session.messages.append({"role": "tool", "tool_call_id": call.id, "content": content})
+    assessment = record.assessment
+    if assessment is None and not reply:
+        # Rolled back like any failed call, so the candidate can send the answer again.
+        raise LLMError(config.NO_REPLY_MESSAGE)
     session.tool_compliance.append(not forced)
     # Every channel the candidate sees is checked: the reply and the recorded assessment.
     shown = reply + (assessment.model_dump_json() if assessment else "")
@@ -458,6 +578,7 @@ def _run_turn(
             # The final report and the developer view read the stored assessment.
             assessment = _scrubbed(assessment)
             session.assessments[-1] = assessment
+            session.fact_checks[-1] = record.checks = []
     if session.current >= len(session.questions):
         session.status = "finished"
     return TurnResult(
@@ -465,10 +586,11 @@ def _run_turn(
         assessment=assessment,
         screening=screening,
         finished=session.status == "finished",
-        cost_usd=screening.cost_usd + sum(result.cost_usd for result in results),
+        cost_usd=screening.cost_usd + record.cost_usd + sum(result.cost_usd for result in results),
         withheld=withheld,
         results=results,
         fallback_from=fallback_from,
+        fact_checks=record.checks,
     )
 
 

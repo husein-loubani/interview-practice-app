@@ -1,7 +1,5 @@
 """Practice page: the job description analyzer, built on a LangChain chain."""
 
-import os
-
 import streamlit as st
 
 from interview_practice import config, ui
@@ -47,7 +45,7 @@ with source, st.container(border=True):
 if analyze:
     try:
         with st.spinner("Reading the job description..."):
-            chain = build_prep_chain(config.DEFAULT_MODEL, os.environ[config.OPENROUTER_KEY_ENV])
+            chain = build_prep_chain(config.DEFAULT_MODEL, ui.backend())
             st.session_state.prep_plan = ui.Kept(make_prep_plan(job_ad, cv, chain), (job_ad, cv))
     except Exception as error:  # LangChain wraps provider errors in its own types.
         detail = getattr(error, "user_message", str(error))[:200]

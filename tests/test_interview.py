@@ -3,6 +3,7 @@ import json
 import pytest
 
 from interview_practice import config
+from interview_practice.factcheck import FactCheck
 from interview_practice.interview import (
     create_session,
     end_early,
@@ -502,3 +503,115 @@ def test_a_completed_interview_cannot_be_resumed(make_backend):
     session.current, session.status = len(session.questions), "finished"
     with pytest.raises(ValueError):
         resume(session)
+
+
+def checked(verdicts):
+    """A fact lookup with a fixed verdict per correction, and the corrections it received."""
+    seen = []
+
+    def look_up(corrections, backend):
+        seen.extend(corrections)
+        return [
+            FactCheck(text, verdicts[text], "Docs", "https://arxiv.org/abs/1", "quote", 0.01)
+            for text in corrections
+        ]
+
+    return look_up, seen
+
+
+def fact_session(make_backend, monkeypatch, responses, verdicts):
+    look_up, seen = checked(verdicts)
+    monkeypatch.setattr("interview_practice.interview.check_corrections", look_up)
+    session, backend = ready_session(make_backend, responses)
+    session.check_facts = True
+    return session, backend, seen
+
+
+def test_corrections_are_checked_before_the_feedback_is_written(make_backend, monkeypatch):
+    verdicts = {"wrong date": "supported", "wrong name": "unsure"}
+    session, backend, _ = fact_session(
+        make_backend,
+        monkeypatch,
+        [record(2, factual_errors=list(verdicts)), fake_result("The date is wrong.")],
+        verdicts,
+    )
+    stages = []
+    turn = submit_answer(session, "answer", backend, use_guard=False, progress=stages.append)
+    told = json.loads(backend.requests[-1]["messages"][-1]["content"])
+    assert [item["verdict"] for item in told["corrections_checked"]] == ["supported", "unsure"]
+    assert "could not confirm" in told["note"]
+    assert [check.verdict for check in turn.fact_checks] == ["supported", "unsure"]
+    assert session.fact_checks == [turn.fact_checks]
+    assert turn.cost_usd == pytest.approx(0.02) and session.spend_usd == pytest.approx(0.02)
+    assert stages == ["reading", "assessing", "checking_facts", "writing"]
+
+
+def test_a_contradicted_correction_sends_the_assessment_back_once(make_backend, monkeypatch):
+    session, backend, seen = fact_session(
+        make_backend,
+        monkeypatch,
+        [record(2, factual_errors=["too new"]), record(5), fake_result("Right!")],
+        {"too new": "refuted"},
+    )
+    turn = submit_answer(session, "answer", backend, use_guard=False)
+    returned = json.loads(backend.requests[3]["messages"][-1]["content"])
+    assert not returned["recorded"] and returned["contradicted"][0]["correction"] == "too new"
+    assert turn.assessment.overall == 5 and len(session.assessments) == 1
+    assert turn.fact_checks == [] and seen == ["too new"]
+
+
+def test_a_contradicted_correction_never_reaches_the_candidate(make_backend, monkeypatch):
+    stubborn = record(2, factual_errors=["too new", "real error"])
+    session, backend, seen = fact_session(
+        make_backend,
+        monkeypatch,
+        [stubborn, stubborn, fake_result("Feedback.")],
+        {"too new": "refuted", "real error": "supported"},
+    )
+    turn = submit_answer(session, "answer", backend, use_guard=False)
+    assert turn.assessment.factual_errors == ["real error"]
+    # Each correction is searched once, although the model listed it twice.
+    assert seen == ["too new", "real error"] and turn.cost_usd == pytest.approx(0.02)
+
+
+def test_facts_are_not_looked_up_unless_the_session_asks_for_it(make_backend):
+    session, backend = ready_session(
+        make_backend, [record(2, factual_errors=["x"]), fake_result("Feedback.")]
+    )
+    turn = submit_answer(session, "answer", backend, use_guard=False)
+    assert turn.fact_checks == [] and turn.assessment.factual_errors == ["x"]
+
+
+def calculation(expression):
+    return fake_result("", [("calculate", {"expression": expression})])
+
+
+def test_the_model_can_calculate_before_it_records(make_backend):
+    session, backend = ready_session(
+        make_backend,
+        [calculation("1200 * 0.5"), calculation("os.system"), record(3), fake_result("It is 600.")],
+    )
+    session.use_calculator = True
+    turn = submit_answer(session, "It costs 700.", backend, use_guard=False)
+    assert "calculate" in {tool["function"]["name"] for tool in backend.requests[2]["tools"]}
+    first, second = (json.loads(backend.requests[i]["messages"][-1]["content"]) for i in (3, 4))
+    assert first == {"result": 600.0} and "error" in second
+    assert turn.assessment.overall == 3 and turn.reply == "It is 600."
+
+
+def test_endless_calculating_is_cut_off_by_a_forced_assessment(make_backend):
+    calls = [calculation("1 + 1")] * config.CALCULATOR_ROUNDS
+    session, backend = ready_session(make_backend, [*calls, record(3), fake_result("Done.")])
+    session.use_calculator = True
+    turn = submit_answer(session, "answer", backend, use_guard=False)
+    forced = backend.requests[-2]["tool_choice"]
+    assert forced["function"]["name"] == "record_assessment"
+    assert turn.assessment.overall == 3 and turn.reply == "Done."
+
+
+def test_a_turn_without_reply_or_score_is_undone(make_backend):
+    session, backend = ready_session(make_backend, [fake_result("")] * 2 + [fake_result("")] * 3)
+    before = list(session.messages)
+    with pytest.raises(LLMError, match="try again"):
+        submit_answer(session, "answer", backend, use_guard=False)
+    assert session.messages == before and session.status == "asking"

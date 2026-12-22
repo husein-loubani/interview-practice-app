@@ -152,6 +152,55 @@ JUDGE_SETTINGS = {"reasoning_effort": "low", "max_tokens": 3000}
 QUESTION_SET_SETTINGS = {"reasoning_effort": "low", "max_tokens": 4000}
 REPORT_SETTINGS = {"reasoning_effort": "low", "max_tokens": 3000}
 
+# Fact lookup before a correction reaches the candidate (factcheck.py)
+FACT_CHECK_MODEL = CHEAP_MODEL
+FACT_SEARCH_SETTINGS = {"reasoning_effort": "low", "max_tokens": 1500}
+FACT_JUDGE_SETTINGS = {"reasoning_effort": "low", "max_tokens": 1500}
+FACT_CHECK_WORKERS = 3
+SOURCE_MAX_CHARS = 5000
+# A shorter quote ("yes", "512 tokens") would match almost any page.
+QUOTE_MIN_CHARS = 15
+SOURCE_DOMAINS = (
+    "arxiv.org",
+    "aclanthology.org",
+    "openreview.net",
+    "developers.openai.com",
+    "platform.openai.com",
+    "openai.com",
+    "docs.anthropic.com",
+    "platform.claude.com",
+    "anthropic.com",
+    "ai.google.dev",
+    "cloud.google.com",
+    "docs.mistral.ai",
+    "huggingface.co",
+    "docs.langchain.com",
+    "docs.llamaindex.ai",
+    "modelcontextprotocol.io",
+    "pytorch.org",
+    "docs.python.org",
+    "scikit-learn.org",
+    "github.com",
+    "docs.vllm.ai",
+    "ollama.com",
+    "docs.trychroma.com",
+    "qdrant.tech",
+    "docs.pinecone.io",
+    "postgresql.org",
+    "owasp.org",
+    "nist.gov",
+    "docs.aws.amazon.com",
+    "learn.microsoft.com",
+    "openrouter.ai",
+)
+SEARCH_PARAMETERS = {
+    "engine": "exa",
+    "max_results": 5,
+    "max_total_results": 10,
+    "search_context_size": "low",
+    "allowed_domains": list(SOURCE_DOMAINS),
+}
+
 # Interview options
 TRACKS = {
     "llm_fundamentals": "LLM fundamentals (tokens, attention, sampling, fine-tuning)",
@@ -211,6 +260,10 @@ DEFAULT_TRACK = "rag_and_retrieval"
 DEFAULT_QUESTIONS = 5
 QUESTION_COUNT_RANGE = (3, 10)
 MAX_TOOL_ROUNDS = 3
+# Extra rounds for a model that may calculate before it records its assessment.
+CALCULATOR_ROUNDS = 3
+CALCULATOR_MODELS = (CHEAP_MODEL,)
+CALCULATOR_MAX_CHARS = 200
 SCORE_RANGE = (1, 5)
 
 PORTRAIT_DESCRIPTIONS = {
@@ -244,6 +297,8 @@ DELIMITER_TAGS = (
     "job_title",
     "interview_record",
     "clarification",
+    "correction",
+    "source",
 )
 CANARY_PREFIX = "zx-"
 CANARY_HEX_BYTES = 8
@@ -332,6 +387,7 @@ WITHHELD_MESSAGE = (
     "Let's continue with the interview."
 )
 WITHHELD_SUMMARY = "Withheld because it contained part of the private instructions."
+NO_REPLY_MESSAGE = "The interviewer gave no usable reply. Your answer is kept; try again."
 SAFE_OPENING = "Welcome to your mock interview. Here is the first question."
 ENDED_MESSAGE = "The interview is over. Start a new interview to practice again."
 REQUIRED_PROMPT_CLAUSES = {

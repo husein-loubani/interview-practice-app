@@ -104,6 +104,8 @@ class LLMResult:
     # Prompt tokens read from the provider's cache, and whether the user's own key was billed.
     cached_prompt_tokens: int = 0
     byok: bool = False
+    # Pages a web search returned, as the API reports them.
+    annotations: list[dict] = field(default_factory=list)
 
 
 @dataclass
@@ -260,6 +262,7 @@ def parse_response(
         request=request,
         message=history,
         refused=refused,
+        annotations=message.get("annotations") or [],
         served_by=model.id,
         cached_prompt_tokens=(usage.get("prompt_tokens_details") or {}).get("cached_tokens") or 0,
         byok=byok,
