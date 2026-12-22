@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+import httpx
 import numpy as np
 import openai
 
@@ -103,6 +104,16 @@ class LLMResult:
     # Prompt tokens read from the provider's cache, and whether the user's own key was billed.
     cached_prompt_tokens: int = 0
     byok: bool = False
+
+
+@dataclass
+class DecisionResult:
+    """A decision model's answers, keyed like the questions."""
+
+    answers: dict
+    cost_usd: float
+    latency_s: float
+    cached: bool
 
 
 def build_request(
@@ -310,6 +321,7 @@ class Backend:
         embedding_cache_dir: Path | None = None,
         ledger: SpendLedger | None = None,
         private: bool = False,
+        post: Callable[..., httpx.Response] = httpx.post,
     ) -> None:
         if private and (cache is not None or embedding_cache_dir is not None):
             raise ValueError("A private backend must not write requests or vectors to disk")
@@ -317,6 +329,7 @@ class Backend:
         self.cache = cache
         self.ledger = ledger if ledger is not None else SpendLedger()
         self.private = private
+        self._post = post
         self.api_key = api_key
         self.byok_budget_usd = byok_budget_usd
         self.embedding_cache_dir = embedding_cache_dir
@@ -421,6 +434,41 @@ class Backend:
         if model.provider == "openrouter":
             self.ledger.record(model.id, result.cost_usd, byok=result.byok, at=raw.get("created"))
         return result
+
+    def decide(self, request: dict) -> DecisionResult:
+        """Send one request to OpenRouter's Decisions API, which the OpenAI SDK does not cover."""
+        preferences = (
+            config.PRIVATE_PROVIDER_PREFERENCES if self.private else config.PROVIDER_PREFERENCES
+        )
+        request = {**request, "provider": dict(preferences)}
+        key = request_key(request, provider="openrouter-decisions")
+        stored = self.cache.get(key) if self.cache is not None else None
+        if stored is None:
+            if not self.api_key:
+                raise LLMError(f"No OpenRouter key found. Set {config.OPENROUTER_KEY_ENV}.")
+            started = time.perf_counter()
+            try:
+                response = self._post(
+                    config.OPENROUTER_DECISIONS_URL,
+                    json=request,
+                    headers={"Authorization": f"Bearer {self.api_key}"},
+                    timeout=config.DECISION_TIMEOUT_S,
+                )
+                response.raise_for_status()
+                raw = response.json()
+            except (httpx.HTTPError, ValueError) as error:
+                raise LLMError("The guard model is unavailable.") from error
+            stored = {"response": raw, "latency_s": time.perf_counter() - started}
+            cost, byok = billed_cost(raw.get("usage") or {})
+            self.ledger.record(request["model"], cost or 0.0, byok=byok)
+            if self.cache is not None:
+                self.cache.put(key, {"request": request, **stored})
+            cached = False
+        else:
+            cached = True
+        raw = stored["response"]
+        cost, _ = billed_cost(raw.get("usage") or {})
+        return DecisionResult(raw.get("answers") or {}, cost or 0.0, stored["latency_s"], cached)
 
     def _embedding_path(self, model: str, text: str) -> Path | None:
         if self.embedding_cache_dir is None:

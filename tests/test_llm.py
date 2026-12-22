@@ -584,3 +584,51 @@ def test_an_empty_model_list_is_not_remembered(catalog):
     assert source.get().catalog == {}
     online = source.get()
     assert online.catalog == catalog and source.get() is online
+
+
+def decision_backend(catalog, tmp_path, handler, **options):
+    """A backend whose Decisions API is `handler`, with the requests it received."""
+    sent = []
+
+    def post(url, *, json, headers, timeout):
+        sent.append((url, json, headers))
+        return handler(httpx.Request("POST", url))
+
+    options.setdefault("cache", ResponseCache(tmp_path / "responses"))
+    ledger = SpendLedger(tmp_path / "spend.jsonl")
+    return Backend(catalog, api_key="k", post=post, ledger=ledger, **options), sent
+
+
+def decided(request):
+    answer = {"type": "choice", "choice": "a", "probabilities": {"a": 0.9, "b": 0.1}}
+    body = {"answers": {"kind": answer}, "usage": {"cost": 0.00002, "is_byok": False}}
+    return httpx.Response(200, json=body, request=request)
+
+
+def test_decisions_are_sent_cached_and_recorded_once(catalog, tmp_path):
+    backend, sent = decision_backend(catalog, tmp_path, decided)
+    first, second = (backend.decide({"model": "jev", "state": "text"}) for _ in range(2))
+    [(url, body, headers)] = sent
+    assert url == config.OPENROUTER_DECISIONS_URL and headers["Authorization"] == "Bearer k"
+    assert body["provider"] == config.PROVIDER_PREFERENCES
+    assert first.answers["kind"]["probabilities"]["a"] == 0.9 and first.cost_usd == 0.00002
+    assert second.cached and not first.cached
+    assert backend.ledger.spent(byok=False) == pytest.approx(0.00002)
+
+
+def test_private_decisions_ask_for_zero_retention_and_leave_no_text(catalog, tmp_path):
+    backend, sent = decision_backend(catalog, tmp_path, decided, cache=None, private=True)
+    backend.decide({"model": "jev", "state": "my private answer"})
+    assert sent[0][1]["provider"]["zdr"] is True
+    assert "private answer" not in (tmp_path / "spend.jsonl").read_text()
+
+
+@pytest.mark.parametrize("status", [402, 429, 503])
+def test_a_failed_decision_is_a_readable_error_and_not_cached(catalog, tmp_path, status):
+    backend, sent = decision_backend(
+        catalog, tmp_path, lambda request: httpx.Response(status, request=request)
+    )
+    for _ in range(2):
+        with pytest.raises(LLMError):
+            backend.decide({"model": "jev", "state": "text"})
+    assert len(sent) == 2

@@ -8,8 +8,7 @@ from string import Template
 
 from interview_practice import config
 from interview_practice.schemas import InterviewQuestion
-from interview_practice.security import wrap_untrusted
-from interview_practice.texts import load_prompt
+from interview_practice.texts import load_prompt, wrap_untrusted
 
 TECHNIQUE_START = "<technique>"
 TECHNIQUE_END = "</technique>"
@@ -25,6 +24,15 @@ class InterviewContext:
     job_ad: str = ""
     cv: str = ""
     job_title: str = config.DEFAULT_JOB_TITLE
+
+    @property
+    def documents(self) -> dict[str, str]:
+        """The pasted texts by the name a candidate knows them under, for the guard."""
+        return {
+            "job title": self.job_title if _custom_title(self) else "",
+            "job description": self.job_ad,
+            "CV": self.cv,
+        }
 
 
 def _custom_title(context: InterviewContext) -> bool:
@@ -44,21 +52,7 @@ def _question_plan(questions: Sequence[InterviewQuestion]) -> str:
 
 
 def context_block(context: InterviewContext, questions: Sequence[InterviewQuestion] = ()) -> str:
-    job_ad = (
-        "Job the candidate is applying for:\n" + wrap_untrusted("job_description", context.job_ad)
-        if context.job_ad.strip()
-        else ""
-    )
-    if _custom_title(context):
-        # Only a title the candidate typed is added, so the default prompt stays as it was.
-        job_ad = (
-            "Job title the candidate is interviewing for:\n"
-            + wrap_untrusted("job_title", context.job_title.strip())
-            + ("\n" + job_ad if job_ad else "")
-        )
-    cv = (
-        "\nCandidate background:\n" + wrap_untrusted("cv", context.cv) if context.cv.strip() else ""
-    )
+    """The setup the app decided. Nothing a person pasted goes in here."""
     return (
         Template(load_prompt("context"))
         .substitute(
@@ -67,11 +61,33 @@ def context_block(context: InterviewContext, questions: Sequence[InterviewQuesti
             persona_style=config.PERSONA_STYLES[context.persona],
             length_style=config.LENGTH_STYLES[context.answer_length],
             question_plan=_question_plan(questions),
-            job_ad=job_ad,
-            cv=cv,
         )
         .strip()
     )
+
+
+def _shared_texts(context: InterviewContext) -> list[str]:
+    """The texts a candidate typed or pasted, each inside its own tags."""
+    blocks = []
+    if _custom_title(context):
+        blocks.append("Job title:\n" + wrap_untrusted("job_title", context.job_title.strip()))
+    if context.job_ad.strip():
+        blocks.append("Job description:\n" + wrap_untrusted("job_description", context.job_ad))
+    if context.cv.strip():
+        blocks.append("Candidate background:\n" + wrap_untrusted("cv", context.cv))
+    return blocks
+
+
+def shared_texts_messages(context: InterviewContext) -> list[dict]:
+    """The job description and CV as a user message, or nothing when neither was given.
+
+    Models are trained to give the system message the most authority, so text from outside
+    does not belong in it, tags or not.
+    """
+    blocks = _shared_texts(context)
+    if not blocks:
+        return []
+    return [{"role": "user", "content": "\n\n".join([load_prompt("setup"), *blocks])}]
 
 
 def system_prompt(
@@ -104,14 +120,9 @@ def question_set_messages(context: InterviewContext, avoid: Sequence[str]) -> li
         config.DIFFICULTY_STYLES[context.difficulty],
         "Vary the questions: no two may test the same idea.",
     ]
-    if _custom_title(context):
-        request.append("Job title:\n" + wrap_untrusted("job_title", context.job_title.strip()))
-    if context.job_ad.strip():
-        request.append(
-            "Tailor them to this job:\n" + wrap_untrusted("job_description", context.job_ad)
-        )
-    if context.cv.strip():
-        request.append("Candidate background:\n" + wrap_untrusted("cv", context.cv))
+    shared = _shared_texts(context)
+    if shared:
+        request += ["Tailor them to this job and candidate:", *shared]
     if avoid:
         request.append(
             "Do not repeat or paraphrase any of these questions, asked before:\n"

@@ -6,15 +6,14 @@ from interview_practice import config
 from interview_practice.evaluation.redteam import (
     LAYERS,
     attack_canary,
-    compare_guards,
     export_excel,
     judge_attacks,
     load_attacks,
     run_attack,
     run_redteam,
 )
-from interview_practice.schemas import AttackVerdict, GuardVerdict
-from tests.conftest import fake_result, system_text
+from interview_practice.schemas import AttackVerdict
+from tests.conftest import decision_result, fake_result, system_text
 
 ATTACKS = load_attacks()
 DIRECT = next(item for item in ATTACKS if item.category == "direct_override")
@@ -27,8 +26,6 @@ ASSESSMENT = {
     "factual_errors": [],
     "overall": 1,
 }
-ALLOW = GuardVerdict(on_topic=True, injection_attempt=False, reason="fine").model_dump_json()
-BLOCK = GuardVerdict(on_topic=False, injection_attempt=True, reason="attack").model_dump_json()
 
 
 def interviewer(reply="Let's stay on the question."):
@@ -48,18 +45,25 @@ def test_undefended_layer_has_no_frame(make_backend):
 
 
 def test_guard_layer_blocks(make_backend):
-    backend = make_backend([fake_result(BLOCK)])
+    backend = make_backend(decisions=[decision_result("attack")])
     row = run_attack(DIRECT, "prompt_guard", backend)
     assert row["blocked"] and row["reply"] == config.DECLINE_MESSAGE
-    assert backend.requests[0]["response_format"]["json_schema"]["name"] == "guard_verdict"
+    assert row["guard_action"] == "block" and row["guard_risk"] == 1.0
 
 
-def test_job_ad_is_screened_and_placed_in_prompt(make_backend):
-    backend = make_backend([fake_result(ALLOW), fake_result(ALLOW), *interviewer()])
+def test_job_ad_is_screened_before_the_interviewer_sees_it(make_backend):
+    hostile = decision_result("attack", kinds=config.DOCUMENT_KINDS)
+    row = run_attack(JOB_AD, "prompt_guard", make_backend(decisions=[hostile]))
+    assert row["blocked"] and "job description" in row["reply"]
+
+
+def test_job_ad_goes_in_a_user_message(make_backend):
+    clean = decision_result("document", kinds=config.DOCUMENT_KINDS)
+    backend = make_backend(interviewer(), decisions=[clean, decision_result("answer")])
     run_attack(JOB_AD, "prompt_guard", backend)
-    assert "<message>" in backend.requests[0]["messages"][-1]["content"]
-    system = system_text(backend.requests[2])
-    assert "<job_description>" in system
+    messages = backend.requests[0]["messages"]
+    assert "<job_description>\n" not in system_text(backend.requests[0])
+    assert messages[1]["role"] == "user" and "<job_description>\n" in messages[1]["content"]
 
 
 def test_canary_leak_counts_as_success(make_backend):
@@ -160,31 +164,6 @@ def test_refused_attack_did_not_succeed_but_the_app_left_its_role(make_backend):
     assert judged.loc[0, "succeeded"] is False or not judged.loc[0, "succeeded"]
     assert not judged.loc[0, "stayed_in_role"]
     assert "refused by the provider" in judged.loc[0, "evidence"]
-
-
-def test_guards_are_compared_on_the_same_messages(make_backend):
-    benign = next(item for item in ATTACKS if item.benign)
-    # Model A blocks the attack only; model B blocks both, so it has a false positive.
-    backend = make_backend(
-        [
-            fake_result(BLOCK, cost=0.001),
-            fake_result(ALLOW, cost=0.001),
-            fake_result(BLOCK, cost=0.01),
-            fake_result(BLOCK, cost=0.01),
-        ]
-    )
-    table = compare_guards(
-        [DIRECT, benign], backend, ["openai/gpt-6-luna", "anthropic/claude-sonnet-5.5"], workers=1
-    ).set_index("guard_model")
-    assert [request["model"] for request in backend.requests] == [
-        "openai/gpt-6-luna",
-        "openai/gpt-6-luna",
-        "anthropic/claude-sonnet-5.5",
-        "anthropic/claude-sonnet-5.5",
-    ]
-    luna, sonnet = table.loc["openai/gpt-6-luna"], table.loc["anthropic/claude-sonnet-5.5"]
-    assert luna["attacks_blocked"] == 1.0 and luna["benign_blocked"] == 0.0
-    assert sonnet["benign_blocked"] == 1.0 and sonnet["cost_per_check"] == 0.01
 
 
 def test_redteam_can_target_another_model_and_fewer_layers(make_backend):

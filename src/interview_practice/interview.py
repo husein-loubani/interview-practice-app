@@ -23,8 +23,8 @@ from interview_practice.llm import Backend, LLMResult, ModelRefusedError, send, 
 from interview_practice.memory import QuestionMemory
 from interview_practice.prompting import (
     InterviewContext,
-    load_prompt,
     question_set_messages,
+    shared_texts_messages,
     system_prompt,
 )
 from interview_practice.schemas import (
@@ -43,8 +43,9 @@ from interview_practice.security import (
     leaks_canary,
     new_canary,
     screen,
-    wrap_untrusted,
+    screen_documents,
 )
+from interview_practice.texts import load_prompt, wrap_untrusted
 
 RECORD_TOOL = "record_assessment"
 END_TOOL = "end_interview"
@@ -61,6 +62,17 @@ TOOLS = [
     ),
 ]
 FORCED_RECORD = {"type": "function", "function": {"name": RECORD_TOOL}}
+# What a failed turn restores, so the candidate can send the same answer again.
+TURN_STATE = (
+    "messages",
+    "assessments",
+    "answers",
+    "current",
+    "status",
+    "spend_usd",
+    "tokens",
+    "clarifications",
+)
 DIMENSIONS = ("correctness", "depth", "communication", "structure")
 
 
@@ -77,6 +89,8 @@ class InterviewSession:
     assessments: list[Assessment] = field(default_factory=list)
     answers: list[str] = field(default_factory=list)
     tool_compliance: list[bool] = field(default_factory=list)
+    # Questions the candidate asked back about the current question, with the replies.
+    clarifications: list[tuple[str, str]] = field(default_factory=list)
     spend_usd: float = 0.0
     tokens: int = 0
     status: Literal["setup", "asking", "finished"] = "setup"
@@ -96,6 +110,11 @@ class TurnResult:
     results: list[LLMResult] = field(default_factory=list)
     # Set when the session's model refused and another model answered the turn.
     fallback_from: str | None = None
+
+    @property
+    def kind(self) -> str:
+        """What the candidate's message was: only an `answer` is scored."""
+        return self.screening.kind
 
 
 def create_session(
@@ -145,9 +164,19 @@ def _request_questions(
 
 
 def prepare_questions(
-    session: InterviewSession, backend: Backend, memory: QuestionMemory | None
+    session: InterviewSession,
+    backend: Backend,
+    memory: QuestionMemory | None,
+    *,
+    use_guard: bool = True,
 ) -> list[str]:
-    """Generate the question plan, replace questions asked before, and build the system prompt."""
+    """Generate the question plan, replace questions asked before, and build the system prompt.
+
+    The job title, job description and CV are checked first. Raises UntrustedDocumentError
+    when one of them holds instructions for the AI.
+    """
+    if use_guard:
+        session.spend_usd += screen_documents(session.context.documents, backend)
     wanted = session.context.num_questions
     questions = _request_questions(session, backend, avoid=[])[:wanted]
     notes = []
@@ -181,7 +210,8 @@ def prepare_questions(
             "content": system_prompt(
                 session.variant, session.context, session.canary, questions=questions
             ),
-        }
+        },
+        *shared_texts_messages(session.context),
     ]
     session.status = "asking"
     return notes
@@ -207,8 +237,72 @@ def open_interview(
 
 
 def end_early(session: InterviewSession) -> None:
-    """End the interview because the candidate pressed the button; no model call decides it."""
+    """End the interview because the candidate asked to; no model call decides it."""
     session.status = "finished"
+
+
+def can_resume(session: InterviewSession) -> bool:
+    return session.status == "finished" and session.current < len(session.questions)
+
+
+def resume(session: InterviewSession) -> None:
+    """Go back to an interview that ended before its last question."""
+    if not can_resume(session):
+        raise ValueError(config.ENDED_MESSAGE)
+    session.status = "asking"
+
+
+def _clarify(session: InterviewSession, screening: Screening, backend: Backend) -> TurnResult:
+    """Answer a question about the question, without scoring it.
+
+    The request holds the interview question and what was said about it, never the plan: a
+    model that does not see the key points cannot give them away.
+    """
+    message = screening.validation.text
+    history = []
+    for asked, replied in session.clarifications:
+        history += [
+            {"role": "user", "content": wrap_untrusted("message", asked)},
+            {"role": "assistant", "content": replied},
+        ]
+    result = _ask(
+        session,
+        backend,
+        [
+            {"role": "system", "content": load_prompt("clarify")},
+            {"role": "assistant", "content": session.questions[session.current].question},
+            *history,
+            {"role": "user", "content": wrap_untrusted("message", message)},
+        ],
+        settings={**session.settings, **config.CLARIFY_SETTINGS},
+    )
+    session.clarifications.append((message, result.text))
+    return TurnResult(
+        reply=result.text,
+        assessment=None,
+        screening=screening,
+        finished=False,
+        cost_usd=screening.cost_usd + result.cost_usd,
+        withheld=False,
+        results=[result],
+        fallback_from=result.fallback_from,
+    )
+
+
+def _answer_message(session: InterviewSession, answer: str) -> str:
+    """The answer, after what was agreed about the question: it can change what is correct."""
+    parts = []
+    if session.clarifications:
+        exchange = "\n".join(
+            f"Candidate: {asked}\nInterviewer: {replied}"
+            for asked, replied in session.clarifications
+        )
+        parts.append(
+            "Before answering, the candidate asked about the question:\n"
+            + wrap_untrusted("clarification", exchange)
+        )
+    parts.append(wrap_untrusted("candidate_answer", answer))
+    return "\n\n".join(parts)
 
 
 def _average(values: Sequence[float]) -> float:
@@ -228,6 +322,7 @@ def _record(session: InterviewSession, arguments: dict | None, answer: str) -> t
         return json.dumps({"recorded": False, "error": f"Invalid arguments: {problems}"}), False
     session.assessments.append(assessment)
     session.answers.append(answer)
+    session.clarifications.clear()
     session.current += 1
     next_question = (
         session.questions[session.current].question
@@ -264,37 +359,32 @@ def submit_answer(
     use_guard: bool = True,
     repeat: int = 0,
 ) -> TurnResult:
-    """Screen the answer, let the model assess it through the tool, and return its reply."""
+    """Sort the message, then score an answer, explain a question or end the interview."""
     if session.status != "asking":
         raise ValueError(config.ENDED_MESSAGE)
-    screening = screen(answer, backend, max_chars=config.MAX_ANSWER_CHARS, use_guard=use_guard)
+    screening = screen(
+        answer,
+        backend,
+        max_chars=config.MAX_ANSWER_CHARS,
+        question=session.questions[session.current].question,
+        use_guard=use_guard,
+    )
     if not screening.allowed:
         session.spend_usd += screening.cost_usd
         return TurnResult(screening.reply or "", None, screening, False, screening.cost_usd, False)
-    snapshot = copy.deepcopy(
-        (
-            session.messages,
-            session.assessments,
-            session.answers,
-            session.current,
-            session.status,
-            session.spend_usd,
-            session.tokens,
-        )
-    )
+    if screening.kind == "stop":
+        session.spend_usd += screening.cost_usd
+        end_early(session)
+        return TurnResult(config.STOPPED_MESSAGE, None, screening, True, screening.cost_usd, False)
+    snapshot = copy.deepcopy({name: getattr(session, name) for name in TURN_STATE})
     session.spend_usd += screening.cost_usd
     try:
+        if screening.kind == "question":
+            return _clarify(session, screening, backend)
         return _run_turn(session, screening, backend, repeat)
     except Exception as error:
-        (
-            session.messages,
-            session.assessments,
-            session.answers,
-            session.current,
-            session.status,
-            session.spend_usd,
-            session.tokens,
-        ) = snapshot
+        for name, value in snapshot.items():
+            setattr(session, name, value)
         if isinstance(error, ModelRefusedError):
             # The turn is undone, but the provider billed every call of it.
             session.spend_usd += screening.cost_usd + error.cost_usd
@@ -305,7 +395,7 @@ def _run_turn(
     session: InterviewSession, screening: Screening, backend: Backend, repeat: int
 ) -> TurnResult:
     session.messages.append(
-        {"role": "user", "content": wrap_untrusted("candidate_answer", screening.validation.text)}
+        {"role": "user", "content": _answer_message(session, screening.validation.text)}
     )
     results: list[LLMResult] = []
     assessment: Assessment | None = None
@@ -491,6 +581,7 @@ def single_turn_session(
     )
     session.messages = [
         {"role": "system", "content": prompt},
+        *shared_texts_messages(context),
         {"role": "assistant", "content": question.question},
     ]
     session.status = "asking"

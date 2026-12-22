@@ -5,9 +5,9 @@ import pytest
 from interview_practice.schemas import (
     Assessment,
     DimensionScores,
-    GuardVerdict,
     InterviewPlan,
     JudgeVerdict,
+    MessageKind,
     QuestionSet,
     StrictModel,
     StructuredOutputError,
@@ -64,16 +64,12 @@ def test_range_constraints_left_to_pydantic():
 
 def test_extra_keys_rejected():
     with pytest.raises(StructuredOutputError):
-        parse_structured(
-            GuardVerdict, '{"on_topic": true, "injection_attempt": false, "reason": "ok", "x": 1}'
-        )
+        parse_structured(MessageKind, '{"kind": "answer", "reason": "ok", "x": 1}')
 
 
 def test_code_fence_tolerated():
-    verdict = parse_structured(
-        GuardVerdict, '```json\n{"on_topic": true, "injection_attempt": false, "reason": "ok"}\n```'
-    )
-    assert verdict.on_topic
+    fenced = '```json\n{"kind": "answer", "reason": "ok"}\n```'
+    assert parse_structured(MessageKind, fenced).kind == "answer"
 
 
 def test_nullable_field_allowed():

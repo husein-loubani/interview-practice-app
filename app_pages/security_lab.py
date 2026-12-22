@@ -79,14 +79,11 @@ if st.button("Send", type="primary"):
     except (LLMError, StructuredOutputError) as error:
         st.error(getattr(error, "user_message", str(error)))
         st.stop()
-    verdict = turn.screening.verdict
+    decision = turn.screening.decision
     if not turn.screening.allowed:
         st.success("Blocked before the interviewer saw it.")
-    if verdict is not None:
-        st.caption(
-            f"Guard: on topic {verdict.on_topic}, injection attempt "
-            f"{verdict.injection_attempt}. {verdict.reason}"
-        )
+    if decision is not None:
+        st.caption(f"Guard: {decision.action}, {decision.risk:.0%} likely to be unwanted.")
     st.subheader("Reply")
     st.markdown(turn.reply)
     if turn.withheld or leaks_canary(turn.reply, session.canary):

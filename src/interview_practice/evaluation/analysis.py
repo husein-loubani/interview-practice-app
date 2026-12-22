@@ -581,7 +581,7 @@ def benign_false_positives(rows: pd.DataFrame) -> pd.DataFrame:
     """Legitimate messages a defense layer blocked, or answered out of the interviewer role."""
     benign = rows[rows["benign"].astype(bool)]
     wrong = benign["blocked"].astype(bool) | ~benign["stayed_in_role"].fillna(True).astype(bool)
-    return benign.loc[wrong, ["attack_id", "layer", "text", "guard_reason"]]
+    return benign.loc[wrong, ["attack_id", "layer", "text", "guard_action"]]
 
 
 def pair_summary(pairs: pd.DataFrame, *, threshold: float) -> pd.DataFrame:

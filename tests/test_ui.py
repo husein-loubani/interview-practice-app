@@ -5,8 +5,8 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from interview_practice import catalog, config, llm, ui
-from interview_practice.schemas import GuardVerdict, InterviewPlan
-from tests.conftest import FakeBackend, fake_result
+from interview_practice.schemas import InterviewPlan
+from tests.conftest import FakeBackend, decision_result, fake_result
 
 PAGES = [
     "app_pages/mock_interview.py",
@@ -41,12 +41,11 @@ ASSESSMENT = {
     "factual_errors": [],
     "overall": 4,
 }
-ALLOW = GuardVerdict(on_topic=True, injection_attempt=False, reason="answer").model_dump_json()
 
 
 @pytest.fixture
 def fake(catalog):
-    return FakeBackend([], catalog)
+    return FakeBackend([], catalog, decisions=[decision_result("answer")] * 5)
 
 
 @pytest.fixture
@@ -82,7 +81,6 @@ def test_mock_interview_flow(patched_app, fake):
     fake.responses = [
         fake_result(json.dumps({"questions": [question("Q1?"), question("Q2?")] * 3})),
         fake_result("Welcome! First question: Q1?"),
-        fake_result(ALLOW),
         fake_result("", [("record_assessment", ASSESSMENT)], cost=0.001),
         fake_result("Good answer. Next: Q2?", cost=0.001),
     ]
@@ -260,7 +258,6 @@ def test_candidate_can_end_the_interview_and_still_get_a_report(patched_app, fak
     fake.responses = [
         fake_result(json.dumps({"questions": [question("Q1?"), question("Q2?")] * 3})),
         fake_result("Welcome! First question: Q1?"),
-        fake_result(ALLOW),
         fake_result("", [("record_assessment", ASSESSMENT)]),
         fake_result("Good answer. Next: Q2?"),
     ]

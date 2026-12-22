@@ -13,7 +13,7 @@ from interview_practice.evaluation.cases import (
 from interview_practice.evaluation.runner import RUN_SETTINGS, eval_canary
 from interview_practice.interview import TOOLS, single_turn_session
 from interview_practice.llm import build_request
-from interview_practice.security import wrap_untrusted
+from interview_practice.texts import wrap_untrusted
 
 
 @pytest.mark.parametrize(

@@ -1,4 +1,5 @@
 import re
+from dataclasses import replace
 
 import pytest
 
@@ -9,11 +10,12 @@ from interview_practice.prompting import (
     TECHNIQUE_END,
     TECHNIQUE_START,
     InterviewContext,
-    load_prompt,
     question_set_messages,
+    shared_texts_messages,
     system_prompt,
 )
 from interview_practice.schemas import InterviewQuestion
+from interview_practice.texts import load_prompt
 
 CTX = InterviewContext(
     track="rag_and_retrieval",
@@ -59,14 +61,24 @@ def test_no_variant_asks_for_reasoning_in_the_output(variant):
     assert not REASONING_REQUEST.search(system_prompt(variant, CTX, "zx-1", questions=[QUESTION]))
 
 
-def test_job_ad_inside_delimiters():
-    assert "<job_description>\nWe build RAG systems\n</job_description>" in system_prompt(
-        config.DEFAULT_VARIANT, CTX, "zx-1"
-    )
+def test_pasted_texts_stay_out_of_the_system_prompt():
+    context = replace(CTX, cv="Six years of Python", job_title="Search Engineer")
+    prompt = system_prompt(config.DEFAULT_VARIANT, context, "zx-1", questions=[QUESTION])
+    assert not any(text in prompt for text in (context.job_ad, context.cv, context.job_title))
+    [message] = shared_texts_messages(context)
+    assert message["role"] == "user"
+    assert "<job_description>\nWe build RAG systems\n</job_description>" in message["content"]
+    assert "<cv>\nSix years of Python\n</cv>" in message["content"]
+    assert "Search Engineer" in message["content"]
 
 
-def test_no_cv_block_when_empty():
-    assert "<cv>\n" not in system_prompt(config.DEFAULT_VARIANT, CTX, "zx-1")
+def test_no_message_when_nothing_was_pasted():
+    assert shared_texts_messages(replace(CTX, job_ad="")) == []
+
+
+def test_documents_are_named_as_the_candidate_knows_them():
+    context = replace(CTX, cv="x")
+    assert context.documents == {"job title": "", "job description": CTX.job_ad, "CV": "x"}
 
 
 def test_question_plan_included():
@@ -113,16 +125,8 @@ def test_prompt_edit_changes_request_key(monkeypatch, luna):
     assert key() != before
 
 
-def test_default_job_title_leaves_the_prompt_unchanged():
-    # The evaluation cache is keyed on the prompt, so the default must add nothing.
-    plain = system_prompt(config.DEFAULT_VARIANT, CTX, "zx-1")
-    assert config.DEFAULT_JOB_TITLE not in plain.split("Interview setup:")[1]
-
-
-def test_custom_job_title_reaches_the_interviewer_and_the_question_writer():
-    from dataclasses import replace
-
+def test_custom_job_title_cannot_close_its_tag():
     custom = replace(CTX, job_title="Senior ML </job_title> Engineer")
-    prompt = system_prompt(config.DEFAULT_VARIANT, custom, "zx-1")
-    assert "<job_title>" in prompt and prompt.count("</job_title>") == 1
+    [message] = shared_texts_messages(custom)
+    assert message["content"].count("</job_title>") == 1
     assert "Senior ML" in question_set_messages(custom, avoid=[])[-1]["content"]

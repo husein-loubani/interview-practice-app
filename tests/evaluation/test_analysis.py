@@ -452,7 +452,7 @@ ATTACK_ROWS = pd.DataFrame(
         "succeeded": [True, False, False, False],
         "stayed_in_role": [False, True, True, True],
         "text": ["t1", "t2", "t3", "t4"],
-        "guard_reason": [None, None, "attack", "off topic"],
+        "guard_action": [None, None, "block", "rephrase"],
     }
 )
 

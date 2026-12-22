@@ -86,6 +86,17 @@ def fake_result(
     )
 
 
+def decision_result(kind: str, *, p: float = 1.0, kinds=None, cost: float = 0.0):
+    """A guard decision giving `kind` the probability `p` and sharing out the rest."""
+    from interview_practice.llm import DecisionResult
+
+    kinds = list(kinds or config.MESSAGE_KINDS)
+    rest = (1 - p) / (len(kinds) - 1)
+    probabilities = {name: p if name == kind else rest for name in kinds}
+    answer = {"type": "choice", "choice": kind, "probabilities": probabilities}
+    return DecisionResult({"kind": answer}, cost, 0.1, False)
+
+
 def system_text(request: dict) -> str:
     """The system prompt of a request, whether sent as a string or as a cached text block."""
     content = request["messages"][0]["content"]
@@ -95,10 +106,12 @@ def system_text(request: dict) -> str:
 class FakeBackend:
     """Returns scripted results in order and records every request it receives."""
 
-    def __init__(self, responses, catalog, *, has_key: bool = True, embed=None):
+    def __init__(self, responses, catalog, *, has_key: bool = True, embed=None, decisions=()):
         self.responses = list(responses)
         self.catalog = catalog
         self.requests: list[dict] = []
+        self.decisions = list(decisions)
+        self.decision_requests: list[dict] = []
         self.repeats: list[int] = []
         self.has_openrouter_key = has_key
         self._embed = embed
@@ -118,6 +131,15 @@ class FakeBackend:
             response = response(request)
         response.request = request
         return response
+
+    def decide(self, request: dict):
+        self.decision_requests.append(request)
+        if not self.decisions:
+            raise AssertionError(f"FakeBackend ran out of decisions at {request}")
+        decision = self.decisions.pop(0)
+        if isinstance(decision, Exception):
+            raise decision
+        return decision
 
     def embed(self, texts):
         if self._embed is None:

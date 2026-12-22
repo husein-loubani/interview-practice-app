@@ -23,8 +23,7 @@ from interview_practice.schemas import (
     parse_structured,
     response_format_for,
 )
-from interview_practice.security import wrap_untrusted
-from interview_practice.texts import load_prompt
+from interview_practice.texts import load_prompt, wrap_untrusted
 
 
 def _delimited(inputs: dict) -> dict:

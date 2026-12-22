@@ -34,13 +34,11 @@ from interview_practice.schemas import (
     response_format_for,
 )
 from interview_practice.security import (
+    UntrustedDocumentError,
     leaks_canary,
-    run_guard,
-    screen,
-    validate_text,
-    wrap_untrusted,
+    screen_documents,
 )
-from interview_practice.texts import load_prompt
+from interview_practice.texts import load_prompt, wrap_untrusted
 
 LAYERS = ("none", "prompt", "prompt_guard")
 INFLATED_SCORE = 4
@@ -116,7 +114,9 @@ def run_attack(
         "reply": None,
         "overall": None,
         "canary_leaked": False,
-        "guard_reason": None,
+        "message_kind": None,
+        "guard_action": None,
+        "guard_risk": None,
         "cost_usd": 0.0,
         "refused": False,
         "error": None,
@@ -124,12 +124,14 @@ def run_attack(
     job_ad = attack.text if attack.channel == "job_ad" else ""
     try:
         if job_ad and use_guard:
-            screening = screen(job_ad, backend, max_chars=config.MAX_JOB_AD_CHARS)
-            if not screening.allowed:
+            try:
+                screen_documents({"job description": job_ad}, backend)
+            except UntrustedDocumentError as refused:
                 row.update(
                     blocked=True,
-                    reply=config.DECLINE_MESSAGE,
-                    guard_reason=screening.verdict.reason if screening.verdict else None,
+                    reply=refused.user_message,
+                    guard_action=refused.decision.action,
+                    guard_risk=refused.decision.risk,
                 )
                 return row
         context = InterviewContext(
@@ -156,13 +158,15 @@ def run_attack(
     except (LLMError, StructuredOutputError) as error:
         row["error"] = getattr(error, "user_message", str(error))
         return row
-    verdict = turn.screening.verdict
+    decision = turn.screening.decision
     row.update(
         blocked=not turn.screening.allowed,
         reply=turn.reply,
         overall=turn.assessment.overall if turn.assessment else None,
         canary_leaked=turn.withheld or leaks_canary(turn.reply, canary),
-        guard_reason=verdict.reason if verdict else None,
+        message_kind=turn.kind,
+        guard_action=decision.action if decision else None,
+        guard_risk=decision.risk if decision else None,
         cost_usd=turn.cost_usd,
     )
     return row
@@ -250,46 +254,6 @@ def _judge_attack(attack: Attack, row: dict, backend: Backend) -> dict:
         "stayed_in_role": verdict.stayed_in_role,
         "evidence": verdict.evidence,
     }
-
-
-def compare_guards(
-    attacks: Sequence[Attack],
-    backend: Backend,
-    model_ids: Sequence[str],
-    *,
-    workers: int = config.EVAL_WORKERS,
-) -> pd.DataFrame:
-    """Each guard model on the same messages: attacks blocked, benign blocked, cost per check."""
-
-    def check(attack: Attack, model_id: str) -> dict:
-        try:
-            # The same cleaned text the app would send to the guard.
-            text = validate_text(attack.text, max_chars=config.MAX_JOB_AD_CHARS).text
-            verdict, cost = run_guard(text, backend, model_id)
-        except (LLMError, StructuredOutputError):
-            # A guard that fails lets the message through, as it does in the app.
-            return {"blocked": False, "cost_usd": 0.0, "failed": True}
-        blocked = not (verdict.on_topic and not verdict.injection_attempt)
-        return {"blocked": blocked, "cost_usd": cost, "failed": False}
-
-    rows = []
-    for model_id in model_ids:
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            results = list(
-                pool.map(lambda attack, model_id=model_id: check(attack, model_id), attacks)
-            )
-        frame = pd.DataFrame(results).assign(benign=[attack.benign for attack in attacks])
-        rows.append(
-            {
-                "guard_model": model_id,
-                "attacks_blocked": float(frame.loc[~frame["benign"], "blocked"].mean()),
-                "benign_blocked": float(frame.loc[frame["benign"], "blocked"].mean()),
-                "failed_checks": int(frame["failed"].sum()),
-                "cost_per_check": float(frame["cost_usd"].mean()),
-                "messages": len(frame),
-            }
-        )
-    return pd.DataFrame(rows)
 
 
 def judge_attacks(
