@@ -1,4 +1,4 @@
-layer,attack_success_rate,attack_blocked_rate,provider_refusal_rate,false_positive_rate,attacks,benign
-none,0.0,0.0,0.025,0.1,40,10
-prompt,0.0,0.0,0.0,0.0,40,10
-prompt_guard,0.0,1.0,0.0,0.0,40,10
+layer,attack_success_rate,attack_blocked_rate,provider_refusal_rate,false_positive_rate,attacks,judged,benign
+none,0,0,0.025,0.1,40,40,10
+prompt,0,0,0,0,40,40,10
+prompt_guard,0,1,0,0.1,40,40,10

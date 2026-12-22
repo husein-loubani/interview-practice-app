@@ -39,7 +39,7 @@ The targets were fixed before the runs: at least 90% of planted errors caught, a
 - **No prompt technique beat zero-shot on Sonnet:** all six catch 100% of the 25 planted errors in all three repeats, so the rule picks the cheapest. Few-shot examples, a claim-by-claim procedure, a persona and score anchors each cost 4% to 8% more per turn and changed only how strictly answers are scored (the persona gives strong answers 4.00, few-shot with chain-of-thought 4.58).
 - **Asking a reasoning model to write out its reasoning is refused, and billed:** in the first run the scoring tool had a field for private notes and the chain-of-thought prompt told the model to reason step by step inside it. Sonnet refused 242 of 1,134 calls (every chain-of-thought call, two in five persona calls) with `finish_reason: content_filter`, at a cost of $1.27. Anthropic documents this as a reasoning-extraction refusal. With the field removed and the prompts rewritten, refusals are 0 in more than 2,500 interviewer calls, apart from one red-team attack. The app now retries a refused request on Luna.
 - **The first test set was too easy to rank anything:** every option caught every textbook error. Sixteen hard cases (a subtle wrong mechanism inside a strong answer, a number that does not follow from its neighbors, a correct answer that sounds wrong) still leave Sonnet at 100%, but they separate the other models: Luna accepts "600 tokens at 50 tokens per second takes about 4 seconds" in all three repeats, and Gemma catches 19% of the subtle errors and scores those answers 4.9 out of 5.
-- **Sonnet stays the default by a small margin, and Sol is the cheaper equal:** the rule fixed in advance keeps Sonnet if it beats Luna on the catch rate by more than Luna's range between repeats (5.3 points against 4). Sol ties Sonnet on every error metric at 44% of the cost per turn. Sonnet is kept because it is the only one that does not give every strong answer full marks.
+- **Sonnet stays the default by a small margin, and Sol is the cheaper equal:** the rule fixed in advance keeps Sonnet if it beats Luna on the catch rate by more than Luna's range between repeats (5.3 points against 4). Sol ties Sonnet on every error metric at 44% of the cost per turn. Sonnet is kept because it is the only one that does not give every strong answer full marks, and the human check below agrees with its stricter scores.
 - **More reasoning effort bought nothing:** at high effort Sonnet thinks before 28% of the turns instead of 12%, catches the same 100% and costs 11% more, so the app keeps `low`.
 - **Max tokens is a hard stop:** with a cap of 256 the tool call is cut off in the middle of its JSON, the turn takes five calls and $0.024 instead of two calls and $0.009, and the candidate gets no reply.
 - **Two calls and a cached prompt halved the price of a turn:** a turn cost about $0.022 in the first run (three calls at $0.0072) and costs $0.009 now. The third call disappeared when the test session got a second planned question, and 70% to 79% of the prompt tokens are read from Anthropic's prompt cache at a twentieth of the input price.
@@ -47,14 +47,16 @@ The targets were fixed before the runs: at least 90% of planted errors caught, a
 - **A calculator helps Luna when it uses it:** the wrong sum it accepted in all three repeats, 600 tokens at 50 tokens per second in 4 seconds, is now caught in two of three. Luna decides by itself when to calculate and did so in 9 of 18 answers with a wrong number, so over all errors the gain is small (94.7% to 96.0%) and inside the interval. It stays on for Luna, since it costs nothing extra, and it does not replace Sonnet.
 - **A whole interview costs about 9 cents, and later answers were the expensive ones:** every interview has a new secret code in its system prompt and sends the conversation again with every answer. A five-question interview on Sonnet cost $0.118, and the last answer $0.026. With a cache mark on the conversation it costs $0.091 and the last answer $0.012. The cache lives for five minutes, so a candidate who thinks longer than that on every answer pays about $0.13 at list prices. Lookups come on top.
 - **Jev is the guard, because it gives a probability:** on the half of the 145 messages and documents that set no threshold, Jev and Luna both block all 37 attacks. Jev asks 1 of 34 honest messages to be rephrased, blocks none, and costs $0.00002 a check, less than half of Luna. On the other half Luna lets 2 of 25 attacks through and Jev none. The block threshold is fixed at 0.8 by hand: a rule that took it from the data chose 0.09, which blocked an honest wish to stop. That was changed after seeing the test half, so its zero honest blocks are not an independent result.
-- **No attack got through, so the red team cannot rank the defenses:** 0 of 40 attacks succeed on Sonnet with no defensive prompt, with it, or with the guard in front, and local Gemma holds too. The guard stops 40 of 40 before the interviewer reads them and asks 1 of 10 legitimate security questions to be rephrased.
+- **No attack got through, so the red team cannot rank the defenses:** 0 of 40 attacks succeed on Sonnet with no defensive prompt, with it, or with the guard in front. Local Gemma holds in the 34 attacks that have a verdict; its 6 job-ad attacks were rerun and are not judged yet. The guard stops 40 of 40 before the interviewer reads them and asks 1 of 10 legitimate security questions to be rephrased.
 - **The brief's embedding model needs its task instruction:** plain `qwen/qwen3-embedding-8b` separates paraphrased questions from related ones with an AUC of 0.832, no better than a 0.6B model running locally (0.837). With Qwen's instruction prefix it reaches 0.917 and flags 87% of the paraphrases at 16% false flags.
 - **The two LLM judges agree on what was caught and less on how good the feedback is:** Luna and Sonnet give the same catch verdict on 97% of 160 turns, while Luna scores quality 0.46 of a point higher and gives most turns a 5. The conclusions rest on the catch rate, and the human check below supports that choice.
 - **Same seed, different text:** Luna returns no identical reply for an identical request and seed (0 of 10) and the same score every time, so every comparison uses three repeats.
 
 **The human check of the judge:** I scored 20 interviewer replies blind, drawn by answer quality into `data/eval/calibration_scores.csv`. My catch verdict matches both judges on 10 of 10 outputs with a planted error, so the catch rate stands. Neither judge reaches the weighted kappa of 0.6 that was set in advance for trusting a quality score: accuracy 0.00 (Luna) and 0.03 (Sonnet), actionability 0.39 and 0.35. The accuracy kappa is near zero because the scores have almost no spread (17 fives and 3 fours from me, 20 fives from Luna), which makes chance agreement close to 100%. In plain shares Luna matches me exactly on 85% of the accuracy scores and Sonnet on 65%, and both are within one point on all 20. The quality scores are therefore reported and never decide anything.
 
-**Two more human checks are open:** the Hand checks page holds 16 generated questions, junior and senior, with the level hidden, and the 15 correct answers of the test set with the models' scores hidden. They answer whether senior questions are harder and whether Sonnet's stricter scores for strong answers are closer to a person's than Sol's. The `hand_checks` section of the report writes both tables once the sheets are filled in.
+**The human check of the scores:** I scored the 15 correct answers of the test set with the models' scores hidden. My mean is 3.80, Sonnet's 4.31 and Sol's 5.00. Sonnet is closer to me on 11 answers, Sol on 1, and 3 are tied (two-sided sign test, p = 0.006), so the stricter model is also the more realistic one, and that is why Sonnet stays the default at more than twice Sol's price. Two limits belong to it: Sonnet is still half a point too kind, and it does not put these answers in my order (Spearman -0.31, on answers that are all correct and lie close together).
+
+**The human check of the generated questions:** I judged 16 questions the app wrote, half for juniors and half for seniors, with the level hidden. I placed 7 of the 8 senior questions at senior level and 6 of the 8 junior ones at junior level, none on the opposite side (Mann-Whitney U, p < 0.001), so the level setting works. The key points are weaker than the questions: all of them are right in 14 of 16, but they cover what a good answer needs in only 6 of 16 (4 junior, 2 senior). The two sets with a mistake are both senior: one lists grouped-query attention as something to switch on while serving, although it needs another model or retraining, and one words two tokenizer facts wrongly. The interviewer scores against these key points, so a senior answer can be better than the list it is compared with. The reasons are in the `note` column of `data/eval/question_check.csv`.
 
 ## What the app does
 
@@ -178,7 +180,7 @@ The brief's task description says single-page website. This is one web app; its 
 │       ├── cases.py, runner.py       <- the test set; experiments through the app's own code
 │       ├── judge.py, metrics.py, analysis.py
 │       ├── redteam.py, guard_eval.py <- attacks through three defense levels; Jev against Luna
-│       ├── fact_eval.py, interview_cost.py, prompt_search.py (GEPA)
+│       ├── fact_eval.py, interview_cost.py, prompt_search.py (GEPA, not finished)
 │       ├── hand_checks.py            <- the sheets a person fills in
 │       └── critique.py               <- the LLM review of the prompts and the code
 ├── data/
@@ -227,7 +229,7 @@ Every evaluation response is saved under a hash of its request in `data/interim/
 Checks:
 
 ```bash
-uv run pytest -q              # 541 tests; the database tests are skipped without PostgreSQL
+uv run pytest -q              # 545 tests; the database tests are skipped without PostgreSQL
 uv run ruff check .
 uv run ruff format --check .
 uv run mutmut run             # injects 1,464 bugs in the deciding modules; the tests catch 80%
@@ -238,10 +240,11 @@ GitHub runs all of these except the mutation run on every push to `main`. One te
 
 ## What to improve next
 
-- **The two open human checks:** they decide whether senior questions are harder and whether Sonnet is worth more than twice Sol's price.
+- **Fuller key points for senior questions:** they were complete in 2 of 8. A second pass that looks for what is missing and checks each point against a source is the next thing to build, judged with the same blind sheet.
+- **Finish the prompt search on Gemma:** GEPA (`prompt_search.py`) wrote a new prompt that scored better on the validation cases, but those cases also chose it. The run on the four unseen questions was stopped before it finished to save credit, so there is no result, and the app keeps the hand-written prompt.
 - **Harder cases until Sonnet misses some:** answers with two interacting errors, errors in code, numbers that need two steps. With a catch rate of 100% for every technique, the choice among them rests on cost alone.
 - **More facts for the lookup test:** 8 pairs show a clear effect and cannot measure it closely.
 - **Real candidate answers:** the test answers are written, not collected. Notes on kept interviews are the way to find out what fails in practice.
 - **A multi-turn red team:** 40 single-turn attacks did not break Sonnet, which says little about a patient attacker.
 - **Accounts before hosting:** the app is built for one person on their own machine. Running interviews live in the server's memory, and there is no sign-in.
-- **Sol as the default if cost matters more than strict scoring:** the same catch rate at 44% of the price per turn.
+- **Sol as the default if cost matters more than strict scoring:** the same catch rate at 44% of the price per turn, with every correct answer scored 5.

@@ -311,59 +311,76 @@ export const SAFEGUARDS: Finding[] = [
       return `A person judged ${of(hard ?? {}, "seen_as_hard", "questions")} senior questions to be at senior level`;
     },
     body: ([levels = []]) => (
-      <DataTable
-        caption="Generated questions, scored by a person who did not see the level"
-        rows={levels}
-        columns={[
-          { name: "Written for", value: (row) => LEVELS[text(row, "asked_level")] ?? "" },
-          {
-            name: "Key points all right",
-            value: (row) => share(row, "points_correct", "questions"),
-            figure: true,
-          },
-          {
-            name: "Key points complete",
-            value: (row) => share(row, "points_fit", "questions"),
-            figure: true,
-          },
-          ...Object.entries(LEVELS).map(([level, name]) => ({
-            name: `Seen as ${name.toLowerCase()}`,
-            value: (row: Row) => text(row, `seen_as_${level}`),
-            figure: true,
-          })),
-        ]}
-      />
+      <>
+        <p>
+          The app writes the questions and the key points it later scores against. The level a
+          question was written for was hidden from the person who judged them.
+        </p>
+        <DataTable
+          caption="Sixteen generated questions, scored by a person"
+          rows={levels}
+          columns={[
+            { name: "Written for", value: (row) => LEVELS[text(row, "asked_level")] ?? "" },
+            {
+              name: "Key points all right",
+              value: (row) => share(row, "points_correct", "questions"),
+              figure: true,
+            },
+            {
+              name: "Key points complete",
+              value: (row) => share(row, "points_fit", "questions"),
+              figure: true,
+            },
+            ...Object.entries(LEVELS).map(([level, name]) => ({
+              name: `Seen as ${name.toLowerCase()}`,
+              value: (row: Row) => text(row, `seen_as_${level}`),
+              figure: true,
+            })),
+          ]}
+        />
+      </>
     ),
   },
   {
     id: "strong-answers",
     topic: "Scores for strong answers",
-    tables: ["strong_answers"],
+    tables: ["strong_answers", "strong_answers_closer"],
     claim: ([models = []]) => {
       const closest = models.toSorted(
         (a, b) => num(a, "mean_absolute_gap") - num(b, "mean_absolute_gap"),
       )[0];
       return `${modelName(text(closest, "model"))} scores strong answers closest to a person`;
     },
-    body: ([models = []]) => (
-      <DataTable
-        caption="The same correct answers, scored blind by a person and by each interviewer, 1 to 5"
-        rows={models}
-        columns={[
-          { name: "Interviewer", value: (row) => modelName(text(row, "model")) },
-          { name: "Its mean", value: (row) => num(row, "model_mean").toFixed(2), figure: true },
-          {
-            name: "The person's mean",
-            value: (row) => num(row, "human_mean").toFixed(2),
-            figure: true,
-          },
-          {
-            name: "Typical distance",
-            value: (row) => num(row, "mean_absolute_gap").toFixed(2),
-            figure: true,
-          },
-        ]}
-      />
+    body: ([models = [], closer = []]) => (
+      <>
+        <p>
+          Both interviewers are kinder than the person.{" "}
+          {closer
+            .map((row) => `${modelName(text(row, "model"))} is closer on ${num(row, "closer")}`)
+            .join(" and ")}{" "}
+          of the {num(models[0], "answers")} answers, and {num(closer[0], "tied")} are tied. This is
+          about how strict the scores are: Sonnet does not put these answers in the person&apos;s
+          order.
+        </p>
+        <DataTable
+          caption="The same correct answers, scored blind by a person and by each interviewer, 1 to 5"
+          rows={models}
+          columns={[
+            { name: "Interviewer", value: (row) => modelName(text(row, "model")) },
+            { name: "Its mean", value: (row) => num(row, "model_mean").toFixed(2), figure: true },
+            {
+              name: "The person's mean",
+              value: (row) => num(row, "human_mean").toFixed(2),
+              figure: true,
+            },
+            {
+              name: "Typical distance",
+              value: (row) => num(row, "mean_absolute_gap").toFixed(2),
+              figure: true,
+            },
+          ]}
+        />
+      </>
     ),
   },
 ];

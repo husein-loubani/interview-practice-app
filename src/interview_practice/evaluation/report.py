@@ -37,6 +37,7 @@ from interview_practice.evaluation.guard_eval import (
 )
 from interview_practice.evaluation.hand_checks import (
     SHEETS,
+    closer_interviewer,
     question_table,
     scored,
     senior_is_harder,
@@ -362,6 +363,9 @@ def hand_checks(backend: Backend) -> Tables:
             {"p-value, senior questions look harder": senior_is_harder(questions)}
         ),
         "strong_answers": strong_answer_table(strong, turns),
+        "strong_answers_closer": closer_interviewer(
+            strong, turns, config.DEFAULT_MODEL, config.STRONGEST_OPENAI_MODEL
+        ),
     }
 
 

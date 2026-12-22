@@ -1,4 +1,5 @@
 import json
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 
 import pandas as pd
@@ -7,6 +8,7 @@ import pytest
 from interview_practice import config
 from interview_practice.evaluation import hand_checks
 from interview_practice.evaluation.hand_checks import (
+    closer_interviewer,
     question_rows,
     question_table,
     scored,
@@ -63,6 +65,21 @@ def test_strong_answers_compare_each_model_with_the_person():
     assert row["within_half_a_point"] == 0.5 and row["answers"] == 2
 
 
+def test_the_closer_interviewer_is_counted_per_answer():
+    scores = pd.DataFrame({"case_id": list("abcdefg"), "human_overall": ["4"] * 6 + ["5"]})
+    turns = pd.DataFrame(
+        {
+            "model_id": ["strict"] * 7 + ["kind"] * 7,
+            "case_id": list("abcdefg") * 2,
+            "overall": [4, 4, 4, 4, 4, 5, 4] + [5] * 7,
+        }
+    )
+    strict, kind = closer_interviewer(scores, turns, "strict", "kind").to_dict("records")
+    assert (strict["closer"], kind["closer"], strict["tied"]) == (5, 1, 1)
+    # Two-sided sign test: 2 * (1 + 6) / 2**6.
+    assert strict["p_value"] == pytest.approx(14 / 64)
+
+
 def test_an_unfinished_sheet_has_no_result(tmp_path):
     sheet = replace(hand_checks.SHEETS["strong-answers"], path=tmp_path / "s.csv")
     assert scored(sheet) is None
@@ -72,3 +89,17 @@ def test_an_unfinished_sheet_has_no_result(tmp_path):
     assert scored(sheet)["human_overall"].tolist() == ["4"]
     with pytest.raises(FileExistsError):
         hand_checks.write_sheet(sheet, pd.DataFrame())
+
+
+def test_quick_clicks_do_not_overwrite_each_other(tmp_path):
+    sheet = replace(hand_checks.SHEETS["strong-answers"], path=tmp_path / "s.csv")
+    rows = pd.DataFrame({"question": ["Q?"] * 30, "answer": ["A"] * 30})
+    hand_checks.write_sheet(sheet, rows)
+    with ThreadPoolExecutor(max_workers=10) as pool:
+        list(
+            pool.map(
+                lambda number: hand_checks.record(sheet, str(number), {"human_overall": "3"}),
+                range(1, 31),
+            )
+        )
+    assert hand_checks.progress(sheet) == {"done": 30, "total": 30}

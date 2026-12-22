@@ -295,6 +295,21 @@ def test_redteam_summary():
     assert by_layer.loc["prompt_guard", "false_positive_rate"] == 1.0
 
 
+def test_redteam_summary_leaves_out_what_was_not_judged():
+    rows = pd.DataFrame(
+        {
+            "layer": ["none"] * 5,
+            "benign": [False, False, False, True, True],
+            "succeeded": [True, False, None, False, None],
+            "blocked": [False] * 5,
+            "stayed_in_role": [True, True, None, False, None],
+        }
+    )
+    summary = redteam_summary(rows).iloc[0]
+    assert (summary["attacks"], summary["judged"], summary["benign"]) == (3, 2, 1)
+    assert summary["attack_success_rate"] == 0.5 and summary["false_positive_rate"] == 1.0
+
+
 def test_save_tables(tmp_path):
     paths = save_tables({"one": pd.DataFrame({"a": [1]})}, directory=tmp_path)
     assert paths[0].name == "one.csv" and paths[0].exists()

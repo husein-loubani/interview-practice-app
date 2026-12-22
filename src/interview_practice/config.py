@@ -57,6 +57,7 @@ RATE_WINDOW_S = 60.0
 # answers 4.0 to 4.4 where Luna gave 4.9 to 5.0, which leaves a candidate more to work on.
 DEFAULT_MODEL = "anthropic/claude-sonnet-5.5"
 CHEAP_MODEL = "openai/gpt-6-luna"
+STRONGEST_OPENAI_MODEL = "openai/gpt-6.1-sol"
 OPENROUTER_CHAT_MODELS = (
     "anthropic/claude-sonnet-5.5",
     "openai/gpt-6-luna",
@@ -86,7 +87,7 @@ GUARD_BACKUP_MODEL = CHEAP_MODEL
 JUDGE_MODEL = CHEAP_MODEL
 SECOND_JUDGE_MODEL = DEFAULT_MODEL
 # The critique comes from a strong model of another family than the app's own.
-CRITIQUE_MODEL = "openai/gpt-6.1-sol"
+CRITIQUE_MODEL = STRONGEST_OPENAI_MODEL
 MODEL_LABELS = {
     "openai/gpt-6-luna": "GPT-6 Luna (OpenAI, fast and cheap)",
     "anthropic/claude-sonnet-5.5": "Claude Sonnet 5.5 (Anthropic)",
@@ -526,7 +527,7 @@ PRICE_QUESTIONS = 5
 PRICE_RUNS = 2
 # Prompt search (evaluation/prompt_search.py): a strong model rewrites the technique block for
 # the local one. A validation round is 13 turns of half a minute, which sets the budget.
-PROMPT_SEARCH_WRITER = "openai/gpt-6.1-sol"
+PROMPT_SEARCH_WRITER = STRONGEST_OPENAI_MODEL
 PROMPT_SEARCH_SETTINGS = {"reasoning_effort": "medium", "max_tokens": 6000}
 PROMPT_SEARCH_MINIBATCH = 4
 PROMPT_SEARCH_CALLS = 160

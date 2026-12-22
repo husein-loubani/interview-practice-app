@@ -1,5 +1,5 @@
 """
-Sheets a person fills in, one item at a time, without seeing what would bias them.
+Sheets a person fills in without seeing what would bias them.
 
 Two questions of the evaluation need a human answer. Are the generated questions and their key
 points right, and are senior questions harder than junior ones? And which interviewer scores a
@@ -11,19 +11,23 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from itertools import product
 from pathlib import Path
 
 import pandas as pd
-from scipy.stats import mannwhitneyu
+from scipy.stats import binomtest, mannwhitneyu
 
 from interview_practice import config
 from interview_practice.evaluation.cases import EvalCase
 from interview_practice.interview import create_session, prepare_questions
 from interview_practice.llm import Backend
 from interview_practice.prompting import InterviewContext
+
+# Quick clicks arrive as parallel requests, and each one rewrites the whole file.
+_WRITING = threading.Lock()
 
 
 @dataclass(frozen=True)
@@ -199,13 +203,14 @@ def record(sheet: Sheet, sample_id: str, values: dict[str, str]) -> None:
         allowed = {option for option, _ in fields[name].options}
         if allowed and value not in allowed:
             raise ValueError(f"{value!r} is not an option for {name}")
-    frame = read_sheet(sheet)
-    match = frame.index[frame["sample_id"] == sample_id]
-    if not len(match):
-        raise KeyError(sample_id)
-    for name, value in values.items():
-        frame.loc[match[0], name] = value.strip()
-    _save(sheet, frame)
+    with _WRITING:
+        frame = read_sheet(sheet)
+        match = frame.index[frame["sample_id"] == sample_id]
+        if not len(match):
+            raise KeyError(sample_id)
+        for name, value in values.items():
+            frame.loc[match[0], name] = value.strip()
+        _save(sheet, frame)
 
 
 def scored(sheet: Sheet) -> pd.DataFrame | None:
@@ -244,6 +249,25 @@ def senior_is_harder(scores: pd.DataFrame) -> float:
     return float(mannwhitneyu(hard, easy, alternative="greater").pvalue)
 
 
+def closer_interviewer(
+    scores: pd.DataFrame, turns: pd.DataFrame, first: str, second: str
+) -> pd.DataFrame:
+    """On how many answers each interviewer is closer to the person, and a two-sided sign test."""
+    human = scores.set_index("case_id")["human_overall"].astype(int)
+    given = turns.groupby(["case_id", "model_id"])["overall"].mean().unstack().reindex(human.index)
+    gaps = given.sub(human, axis=0).abs()
+    wins = int((gaps[first] < gaps[second]).sum())
+    losses = int((gaps[first] > gaps[second]).sum())
+    tied = len(gaps) - wins - losses
+    p_value = float(binomtest(wins, wins + losses).pvalue) if wins + losses else 1.0
+    return pd.DataFrame(
+        [
+            {"model": first, "closer": wins, "tied": tied, "p_value": p_value},
+            {"model": second, "closer": losses, "tied": tied, "p_value": p_value},
+        ]
+    )
+
+
 def strong_answer_table(scores: pd.DataFrame, turns: pd.DataFrame) -> pd.DataFrame:
     """Each interviewer's mean score for an answer next to the person's."""
     human = scores.set_index("case_id")["human_overall"].astype(int)
@@ -260,6 +284,10 @@ def strong_answer_table(scores: pd.DataFrame, turns: pd.DataFrame) -> pd.DataFra
                 "mean_gap": gap.mean(),
                 "mean_absolute_gap": gap.abs().mean(),
                 "within_half_a_point": gap.abs().le(0.5).mean(),
+                # Empty for an interviewer that gives every answer the same score.
+                "rank_correlation": given.corr(human, method="spearman")
+                if given.nunique() > 1
+                else None,
             }
         )
     return pd.DataFrame(records)

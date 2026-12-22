@@ -1,0 +1,3 @@
+model,answers,human_mean,model_mean,mean_gap,mean_absolute_gap,within_half_a_point,rank_correlation
+anthropic/claude-sonnet-5.5,15,3.8,4.311111111,0.5111111111,0.6444444444,0.4666666667,-0.3050819244
+openai/gpt-6.1-sol,15,3.8,5,1.2,1.2,0.06666666667,

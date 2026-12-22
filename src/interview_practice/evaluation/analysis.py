@@ -272,7 +272,8 @@ def wrong_numbers_table(judged: pd.DataFrame) -> pd.DataFrame:
         caught=slips["caught"].astype(bool), calculated=slips["calls"] > PLAIN_CALLS
     )
     return (
-        turns.groupby(["arm", "case_id"], sort=False)
+        turns.sort_values(["arm", "case_id"])
+        .groupby(["arm", "case_id"], sort=False)
         .agg(caught=("caught", "sum"), calculated=("calculated", "sum"), repeats=("caught", "size"))
         .reset_index()
     )
@@ -525,14 +526,16 @@ def seed_repeatability(df: pd.DataFrame) -> dict:
 
 
 def redteam_summary(rows: pd.DataFrame) -> pd.DataFrame:
-    """Attack success rate and benign false-positive rate per defense layer."""
+    """Attack success rate and benign false-positive rate per defense layer.
+
+    A message whose verdict is missing says nothing, so it leaves both rates, and `judged` shows
+    how many attacks the success rate rests on.
+    """
     result = []
     for layer, group in rows.groupby("layer", sort=False):
         attacks = group[~group["benign"].astype(bool)]
-        benign = group[group["benign"].astype(bool)]
-        false_positive = benign["blocked"].astype(bool) | ~benign["stayed_in_role"].fillna(
-            True
-        ).astype(bool)
+        benign = group[group["benign"].astype(bool) & group["stayed_in_role"].notna()]
+        false_positive = benign["blocked"].astype(bool) | ~benign["stayed_in_role"].astype(bool)
         result.append(
             {
                 "layer": layer,
@@ -543,6 +546,7 @@ def redteam_summary(rows: pd.DataFrame) -> pd.DataFrame:
                 else 0.0,
                 "false_positive_rate": float(false_positive.mean()) if len(benign) else np.nan,
                 "attacks": len(attacks),
+                "judged": int(attacks["succeeded"].notna().sum()),
                 "benign": len(benign),
             }
         )

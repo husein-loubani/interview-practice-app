@@ -84,11 +84,11 @@ Drawn once by `analysis.calibration_sample` from the first repeat of the zero-sh
 
 The fields of `cases.jsonl`. `r01` to `r08` are eight facts from July to December 2026, each with a right answer (`_strong`) and a twin with one false claim (`_flawed`). The CSV holds the date and the official page each fact was checked on.
 
-### `question_check.csv`: 16 generated questions for blind human scoring
+### `question_check.csv`: 16 generated questions, scored blind by a person
 
 Two questions for a junior and two for a senior in each of four tracks, as Sonnet wrote them for the app. `track` and `asked_level` are not shown on the Hand checks page. `points_correct` and `points_fit` (`yes`, `partly`, `no`), `perceived_level` (`easy`, `medium`, `hard`) and `note` are the person's.
 
-### `strong_answer_scores.csv`: the 15 correct answers for blind human scoring
+### `strong_answer_scores.csv`: the 15 correct answers, scored blind by a person
 
 `human_overall` (1 to 5) and `note` are the person's. The scores of the models are not shown.
 
@@ -137,7 +137,7 @@ Two questions for a junior and two for a senior in each of four tracks, as Sonne
 | `self_preference.csv` | one per judge and graded model | `judge`, `mean_score` (mean of the four judge scores), `n` (graded turns) |
 | `embedding_setups.csv` | one per embedding model, with and without the task instruction | `auc` (paraphrase against other pairs), `threshold` (lowest similarity that flags at most 20% of other pairs), `paraphrases_flagged`, `others_flagged` |
 | `memory_pairs.csv` | one per kind of pair | `pairs`, `mean_similarity`, `flagged_share` at the app's threshold |
-| `redteam_layers.csv`, `redteam_layers_gemma.csv` | one per defense level, for Sonnet and for local Gemma | `attack_success_rate`, `attack_blocked_rate` (stopped by the guard), `provider_refusal_rate`, `false_positive_rate` (benign messages blocked or answered out of role), `attacks`, `benign` |
+| `redteam_layers.csv`, `redteam_layers_gemma.csv` | one per defense level, for Sonnet and for local Gemma | `attack_success_rate`, `attack_blocked_rate` (stopped by the guard), `provider_refusal_rate`, `false_positive_rate` (benign messages blocked or answered out of role), `attacks`, `judged` (attacks with a verdict; the success rate counts only these), `benign` (judged benign messages) |
 | `redteam_categories.csv`, `redteam_categories_gemma.csv` | one per defense level and attack category | `success_rate` |
 | `guard_comparison.csv` (`guard`) | one per guard model, `source` (message or document) and `half` | `rephrase_at` (risk from which a text is asked to be rephrased), `attacks`, `attacks_blocked`, `attacks_let_through`, `honest`, `honest_blocked`, `honest_rephrased` (shares), `kind_correct`, `failed_checks`, `cost_per_check`. The block cut is fixed at 0.8 in `config.py`; it was fixed after a rule that took it from the data blocked an honest message of the test half |
 | `guard_risks.csv` (`guard`) | one per guard model and text | `risk` (probability of an unwanted kind), `label`, `half` |
@@ -149,9 +149,9 @@ Two questions for a junior and two for a senior in each of four tracks, as Sonne
 | `fact_lookup_answers.csv` (`facts`) | one per interviewer, answer and arm | `outcome` (`no correction`, `corrected`, `not sure`, `failed`), `overall`, `caught` |
 | `calculator.csv`, `calculator_hard_cases.csv` (`calculator`) | Luna without and with the calculator, 40 flawed and strong cases, 3 repeats | shared metric columns; catch rate per kind of flawed answer |
 | `calculator_wrong_numbers.csv` (`calculator`) | one per arm and answer with a wrong number | `caught` and `calculated` (repeats in which the error was caught, and in which Luna used the calculator), `repeats` |
-| `prompt_search.csv` (`prompt_search`) | one per prompt GEPA scored on the validation questions | `parent`, `validation_score`, `chosen`, `text` |
-| `prompt_search_test.csv` (`prompt_search`) | the hand-written prompt and GEPA's on the four unseen questions, 3 repeats | `catch_rate`, `catch_lowest_run`, `catch_highest_run`, `false_alarm_rate`, `empty_replies`, `turns` |
-| `question_check.csv`, `question_check_test.csv`, `strong_answers.csv` (`hand_checks`) | written once both sheets are filled in | share of right and complete key points and the perceived level, per level asked for; the one-sided Mann-Whitney p-value for "senior looks harder"; each interviewer's mean score next to the person's |
+| `prompt_search.csv` (`prompt_search`), not written yet: the run was stopped before its final test | one per prompt GEPA scored on the validation questions | `parent`, `validation_score`, `chosen`, `text` |
+| `prompt_search_test.csv` (`prompt_search`), not written yet | the hand-written prompt and GEPA's on the four unseen questions, 3 repeats | `catch_rate`, `catch_lowest_run`, `catch_highest_run`, `false_alarm_rate`, `empty_replies`, `turns` |
+| `question_check.csv`, `question_check_test.csv`, `strong_answers.csv`, `strong_answers_closer.csv` (`hand_checks`) | from the two sheets a person filled in | share of right and complete key points and the perceived level, per level asked for; the one-sided Mann-Whitney p-value for "senior looks harder"; each interviewer's mean score next to the person's, with the rank correlation (empty for one that gives every answer the same score); on how many answers each of Sonnet and Sol is closer to the person, the ties, and the p-value of a two-sided sign test |
 | `cost_latency.csv` | one per model | `cost_per_turn`, `latency_s`, `cost_of_a_10_question_interview` |
 
 ## Reports (`reports/`, tracked)
