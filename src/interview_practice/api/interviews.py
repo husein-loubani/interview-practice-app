@@ -7,14 +7,13 @@ from dataclasses import asdict
 from typing import Annotated
 
 import psycopg
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException
 
 from interview_practice import config, tracing
-from interview_practice.api.models import NewAnswer, NewInterview, Persona
+from interview_practice.api.models import NewAnswer, NewInterview
 from interview_practice.api.services import Services, services
 from interview_practice.api.store import ConflictError, Interview
 from interview_practice.api.streaming import stream
-from interview_practice.images import get_portrait
 from interview_practice.interview import (
     InterviewSession,
     TurnResult,
@@ -232,12 +231,3 @@ def report(interview_id: str, shared: Shared):
 @router.delete("/interviews/{interview_id}", status_code=204)
 def forget(interview_id: str, shared: Shared) -> None:
     shared.interviews.remove(interview_id)
-
-
-@router.get("/portraits/{persona}")
-def portrait(persona: Persona, shared: Shared) -> Response:
-    image = get_portrait(persona, config.DEFAULT_TRACK, shared.saved.get())
-    if image is None:
-        raise HTTPException(404, "No portrait is available.")
-    kind = "image/png" if image.startswith(b"\x89PNG") else "image/jpeg"
-    return Response(image, media_type=kind, headers={"Cache-Control": "max-age=86400"})

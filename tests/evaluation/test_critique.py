@@ -1,13 +1,12 @@
-from interview_practice.evaluation.critique import CRITIQUE_PATHS, critique_bundle, run_critique
-
 from interview_practice import config
+from interview_practice.evaluation.critique import CRITIQUE_PATHS, critique_bundle, run_critique
 from interview_practice.texts import load_prompt
 from tests.conftest import fake_result
 
 
 def test_critique_bundle_has_prompts_and_no_secrets():
     bundle = critique_bundle(CRITIQUE_PATHS)
-    assert load_prompt("frame")[:80] in bundle and "app_pages/mock_interview.py" in bundle
+    assert load_prompt("frame")[:80] in bundle and "web/src/components/InterviewRoom.tsx" in bundle
     assert bundle.startswith("<project>") and "sk-or-" not in bundle
 
 

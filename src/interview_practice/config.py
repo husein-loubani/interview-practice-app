@@ -279,6 +279,8 @@ PORTRAIT_DESCRIPTIONS = {
 }
 IMAGE_SIGNATURES = (b"\x89PNG", b"\xff\xd8\xff", b"RIFF")
 IMAGE_MODALITIES = ["image", "text"]
+PORTRAIT_PIXELS = 768
+PORTRAITS_DIR = PROJECT_ROOT / "web" / "public" / "interviewers"
 
 # Web API
 API_HOST = "127.0.0.1"

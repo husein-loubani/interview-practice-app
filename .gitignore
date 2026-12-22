@@ -7,3 +7,10 @@ __pycache__/
 .venv/
 .pytest_cache/
 .ruff_cache/
+
+# Web app
+web/node_modules/
+web/.next/
+web/next-env.d.ts
+*.tsbuildinfo
+.impeccable/

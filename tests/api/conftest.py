@@ -27,7 +27,6 @@ class Api:
         self.backend = backend
         self.services = Services(
             private=Always(backend),
-            saved=Always(backend),
             database_url=database_url,
             developer=developer,
         )

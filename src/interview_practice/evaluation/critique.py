@@ -1,4 +1,4 @@
-"""Easy task 1: ask an LLM (Claude, through OpenRouter) to critique the app."""
+"""Asks an LLM to critique the app: its prompts, its defenses, its API and its pages."""
 
 from __future__ import annotations
 
@@ -15,8 +15,10 @@ CRITIQUE_PATHS = (
     PACKAGE_DIR / "security.py",
     PACKAGE_DIR / "interview.py",
     PACKAGE_DIR / "prompting.py",
-    config.PROJECT_ROOT / "streamlit_app.py",
-    *sorted((config.PROJECT_ROOT / "app_pages").glob("*.py")),
+    PACKAGE_DIR / "guard.py",
+    PACKAGE_DIR / "factcheck.py",
+    *sorted((PACKAGE_DIR / "api").glob("*.py")),
+    *sorted((config.PROJECT_ROOT / "web" / "src").glob("**/*.tsx")),
 )
 
 

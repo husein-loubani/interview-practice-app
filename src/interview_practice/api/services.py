@@ -29,8 +29,6 @@ class Services:
     private: BackendSource = field(
         default_factory=lambda: BackendSource(partial(get_backend, private=True))
     )
-    # Portraits only: their requests hold no personal text, and a saved one is not paid twice.
-    saved: BackendSource = field(default_factory=lambda: BackendSource(get_backend))
     database_url: str = field(default_factory=_database_url)
     developer: bool = field(default_factory=lambda: _flag(config.DEVELOPER_ENV))
     interviews: InterviewStore = field(default_factory=InterviewStore)

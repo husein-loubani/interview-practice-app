@@ -189,9 +189,3 @@ def test_shared_interviews_are_kept_and_others_are_not(make_api, database_url, m
         assert (interview["id"] in kept) == share
     assert len(kept[interview["id"]]["content"]["transcript"]) == 3
     api.services.kept.delete(interview["id"])
-
-
-def test_portrait_missing_is_a_plain_404(make_api):
-    api = make_api([LLMError("no images")])
-    assert api.http.get("/api/portraits/strict").status_code == 404
-    assert api.http.get("/api/portraits/nobody").status_code == 422
