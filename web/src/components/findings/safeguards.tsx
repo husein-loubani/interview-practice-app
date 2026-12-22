@@ -157,7 +157,7 @@ export const SAFEGUARDS: Finding[] = [
         <>
           <p>
             The whole conversation is sent again with every answer, so later answers cost more.
-            Marking it as reusable lets the provider charge a tenth for the part it has seen.
+            Marking it as reusable lets the provider charge a twentieth for the part it has seen.
           </p>
           <div className="pair">
             {arms.map((arm) => {

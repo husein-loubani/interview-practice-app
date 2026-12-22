@@ -2,9 +2,9 @@
   "name": "interview-practice-web",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev --hostname 127.0.0.1",
     "build": "next build",
-    "start": "next start",
+    "start": "next start --hostname 127.0.0.1",
     "lint": "eslint .",
     "types": "tsc --noEmit",
     "test": "vitest run"

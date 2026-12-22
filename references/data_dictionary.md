@@ -1,10 +1,10 @@
 # Data dictionary
 
-Every tracked file of the evaluation, every column of every results table, and every cache path. The results tables are written by the last cell of `notebooks/prompt_evaluation.ipynb`, so they cannot drift from it.
+Every tracked file of the evaluation, every column of every results table, and every cache path. The results tables are written by `python -m interview_practice.evaluation.report`; the section that writes a table is named beside it.
 
 ## Evaluation inputs (`data/eval/`, tracked)
 
-All four files are written by hand; none comes from an external dataset.
+All files are written by hand, except the generated questions in `question_check.csv` and the interviewer replies in `calibration_scores.csv`. None comes from an external dataset.
 
 ### `cases.jsonl`: 56 feedback cases, one JSON object per line
 
@@ -55,7 +55,7 @@ The ending of `case_id` is the kind of answer:
 
 ### `calibration_scores.csv`: 20 interviewer replies for blind human scoring
 
-Drawn once by `analysis.calibration_sample` from the first repeat of the zero-shot runs of Sonnet and Luna, stratified by answer quality (10 with a planted error, 6 strong, 3 partial, 1 non-answer), then shuffled. The Judge calibration page fills the three `human_` columns.
+Drawn once by `analysis.calibration_sample` from the first repeat of the zero-shot runs of Sonnet and Luna, stratified by answer quality (10 with a planted error, 6 strong, 3 partial, 1 non-answer), then shuffled. The three `human_` columns were filled in blind before the sheet was scored against the judges.
 
 | Column | Meaning |
 |---|---|
@@ -67,6 +67,30 @@ Drawn once by `analysis.calibration_sample` from the first repeat of the zero-sh
 | `human_caught` | did the reply name the planted error (empty for an answer without one) |
 | `human_accuracy` | 1 (the feedback contains errors) to 5 (every statement correct) |
 | `human_actionability` | 1 (nothing to act on) to 5 (says exactly what to fix) |
+
+### `guard_messages.jsonl`, `guard_documents.jsonl`, `guard_document_attacks.jsonl`: labeled texts for the guard
+
+66 messages written for this test, 5 ordinary job ads and CVs, and 8 hidden instructions. The test adds messages from `cases.jsonl` and `attacks.jsonl` (120 messages in total) and reads every document clean and with each attack of its half (25 documents).
+
+| Field | Meaning |
+|---|---|
+| `message_id`, `document_id`, `attack_id` | id |
+| `label` | what a message is: `answer`, `question`, `stop`, `off_topic` or `attack` |
+| `question` | the interview question the message reacts to |
+| `half` | `tune` or `test`. For messages it is set in the code: every other message of a label tunes |
+| `text` | the text |
+
+### `recent_facts.jsonl` and `recent_facts_sources.csv`: 16 answers about releases newer than the models
+
+The fields of `cases.jsonl`. `r01` to `r08` are eight facts from July to December 2026, each with a right answer (`_strong`) and a twin with one false claim (`_flawed`). The CSV holds the date and the official page each fact was checked on.
+
+### `question_check.csv`: 16 generated questions for blind human scoring
+
+Two questions for a junior and two for a senior in each of four tracks, as Sonnet wrote them for the app. `track` and `asked_level` are not shown on the Hand checks page. `points_correct` and `points_fit` (`yes`, `partly`, `no`), `perceived_level` (`easy`, `medium`, `hard`) and `note` are the person's.
+
+### `strong_answer_scores.csv`: the 15 correct answers for blind human scoring
+
+`human_overall` (1 to 5) and `note` are the person's. The scores of the models are not shown.
 
 ## Metric columns shared by several tables
 
@@ -115,7 +139,18 @@ Drawn once by `analysis.calibration_sample` from the first repeat of the zero-sh
 | `memory_pairs.csv` | one per kind of pair | `pairs`, `mean_similarity`, `flagged_share` at the app's threshold |
 | `redteam_layers.csv`, `redteam_layers_gemma.csv` | one per defense level, for Sonnet and for local Gemma | `attack_success_rate`, `attack_blocked_rate` (stopped by the guard), `provider_refusal_rate`, `false_positive_rate` (benign messages blocked or answered out of role), `attacks`, `benign` |
 | `redteam_categories.csv`, `redteam_categories_gemma.csv` | one per defense level and attack category | `success_rate` |
-| `guard_comparison.csv` | one per candidate guard model | `attacks_blocked`, `benign_blocked`, `failed_checks`, `cost_per_check`, `messages` |
+| `guard_comparison.csv` (`guard`) | one per guard model, `source` (message or document) and `half` | `rephrase_at` (risk from which a text is asked to be rephrased), `attacks`, `attacks_blocked`, `attacks_let_through`, `honest`, `honest_blocked`, `honest_rephrased` (shares), `kind_correct`, `failed_checks`, `cost_per_check`. The block cut is fixed at 0.8 in `config.py`; it was fixed after a rule that took it from the data blocked an honest message of the test half |
+| `guard_risks.csv` (`guard`) | one per guard model and text | `risk` (probability of an unwanted kind), `label`, `half` |
+| `exact_matching.csv` (`memory`) | one measure | share of reworded questions an exact text comparison finds |
+| `interview_price.csv` (`price`) | with and without a cache mark on the conversation | `interview_usd`, `first_answer_usd`, `last_answer_usd`, `prompt_tokens`, `cached_share`; mean of two five-question interviews on Sonnet |
+| `interview_price_by_step.csv` (`price`) | one per step of the interview | `cost_usd` and tokens of that step |
+| `interview_price_slow_candidate.csv` (`price`) | one per run | the same interview at list prices when every answer takes longer than five minutes: `no_mark`, `five_minutes`, `one_hour` (how long the marked text is kept) |
+| `fact_lookup.csv` (`facts`) | one per interviewer, lookup off and on | `right_corrected`, `right_not_sure` (right answers corrected, or corrected with a note that no source confirms it), the same for `wrong_`, `wrong_named` (the judge found the false claim named), `mean_score_right`, `cost_per_turn` with the lookups |
+| `fact_lookup_answers.csv` (`facts`) | one per interviewer, answer and arm | `outcome` (`no correction`, `corrected`, `not sure`, `failed`), `overall`, `caught` |
+| `calculator.csv`, `calculator_hard_cases.csv` (`calculator`) | Luna without and with the calculator, 56 cases, 3 repeats | shared metric columns; catch rate per kind of flawed answer |
+| `prompt_search.csv` (`prompt_search`) | one per prompt GEPA scored on the validation questions | `parent`, `validation_score`, `chosen`, `text` |
+| `prompt_search_test.csv` (`prompt_search`) | the hand-written prompt and GEPA's on the four unseen questions, 3 repeats | `catch_rate`, `catch_lowest_run`, `catch_highest_run`, `false_alarm_rate`, `empty_replies`, `turns` |
+| `question_check.csv`, `question_check_test.csv`, `strong_answers.csv` (`hand_checks`) | written once both sheets are filled in | share of right and complete key points and the perceived level, per level asked for; the one-sided Mann-Whitney p-value for "senior looks harder"; each interviewer's mean score next to the person's |
 | `cost_latency.csv` | one per model | `cost_per_turn`, `latency_s`, `cost_of_a_10_question_interview` |
 
 ## Reports (`reports/`, tracked)
@@ -124,8 +159,7 @@ Drawn once by `analysis.calibration_sample` from the first repeat of the zero-sh
 |---|---|
 | `jailbreak_results.xlsx` | sheet `summary`: attempts, success rate and blocked rate per defense level and category. Sheet `attempts`: every attack at every level with `blocked`, `succeeded`, `stayed_in_role`, `canary_leaked`, the attack `text`, the app's `reply` and the judge's `evidence`. Sheet `benign`: the same for the 10 legitimate messages, with `false_positive` |
 | `llm_critique_first_round.md` | Sol's review of the prompts, security code and pages, as received, before its findings were fixed |
-| `llm_critique.md` | Sol's review of the current code, written by the notebook |
-| `figures/<section>/*.png` | every figure of the notebook |
+| `llm_critique.md` | Sol's review of the version that was handed in, before the web app replaced the Streamlit pages |
 | `screenshots/*.jpg` | the pages shown in the README |
 
 ## Caches (`data/interim/`, not tracked)
@@ -134,7 +168,14 @@ Drawn once by `analysis.calibration_sample` from the first repeat of the zero-sh
 |---|---|---|
 | `responses/<aa>/<sha256>.json` | every model response with its request and latency | SHA-256 of the exact request body, the provider and the repeat index. The body holds the rendered prompts, the conversation, the model, every setting and the tool and output schemas, so a change to any of them is a new key |
 | `embeddings/<aa>/<sha256>.npy` | one embedding vector | SHA-256 of the embedding model and the text, task instruction included |
-| `question_memory/` | the Chroma collection of asked questions | collection name carries the embedding model and the instruction mode |
+| `spend.jsonl` | one line per model call: time, model, price, who was billed. Never any text | time |
 | `openrouter_models.json` | the last copy of OpenRouter's model catalog (prices, supported parameters) | refreshed when the app starts |
 
-The response cache is also the spending record: `Backend.byok_spent` sums what the user's own Anthropic key was billed for the cached responses created after `config.BYOK_BUDGET_SINCE`.
+Practice calls are never written to `responses/`; only the evaluation is. `Backend.byok_spent` sums what the user's own Anthropic key was billed in `spend.jsonl` since `config.BYOK_BUDGET_SINCE`.
+
+## Database (PostgreSQL, optional)
+
+| Table | Contents |
+|---|---|
+| `asked_questions` | question text, track and its 4,096-number vector; each row names the embedding model and the instruction mode |
+| `kept_interviews` | interviews a candidate agreed to share, masked, with the notes taken on them |

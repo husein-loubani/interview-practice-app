@@ -60,6 +60,8 @@ function Turn({ message, latest }: { message: Message; latest: boolean }) {
   );
 }
 
+const LEAVE = "Start over? Your answers and scores of this interview will be deleted.";
+
 const scored = (interview: Interview) =>
   interview.transcript.flatMap((message) =>
     message.role === "interviewer" && message.assessment ? [message.assessment] : [],
@@ -97,7 +99,14 @@ function ScoreSheet({ interview, busy }: { interview: Interview; busy: boolean }
             Stop here
           </button>
         )}
-        <button type="button" className="button quiet" disabled={busy} onClick={startOver}>
+        <button
+          type="button"
+          className="button quiet"
+          disabled={busy}
+          onClick={() => {
+            if (!scores.length || confirm(LEAVE)) startOver();
+          }}
+        >
           New interview
         </button>
       </div>

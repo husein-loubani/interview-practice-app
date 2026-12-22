@@ -740,3 +740,13 @@ def test_fact_lookups_add_to_what_the_interview_already_cost(make_backend, monke
     submit_answer(session, "one", backend, use_guard=False)
     submit_answer(session, "two", backend, use_guard=False)
     assert session.spend_usd == pytest.approx(0.02)
+
+
+def test_a_turn_that_breaks_halfway_keeps_everything_it_cost(make_backend, monkeypatch):
+    # The first call and its lookup are paid for; then the connection is gone.
+    responses = [record(2, factual_errors=["old"]), LLMError("offline")]
+    session, backend, _ = fact_session(make_backend, monkeypatch, responses, {"old": "supported"})
+    with pytest.raises(LLMError):
+        submit_answer(session, "one", backend, use_guard=False)
+    assert session.assessments == [] and session.current == 0
+    assert session.spend_usd == pytest.approx(0.01)

@@ -8,11 +8,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import os
 from collections.abc import Callable
 from typing import Annotated
 
 import pandas as pd
+import psycopg
 import uvicorn
 from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -25,7 +27,9 @@ from interview_practice.api import coaches, developer, interviews
 from interview_practice.api.services import Services, services
 from interview_practice.api.store import ConflictError, InterviewGoneError
 
+logger = logging.getLogger(__name__)
 Shared = Annotated[Services, Depends(services)]
+NO_DATABASE = "The database is not running. Start it with: docker compose up -d"
 
 
 def _listed(name: str, default: str = "") -> list[str]:
@@ -91,6 +95,11 @@ async def _invalid(_: Request, error: RequestValidationError) -> JSONResponse:
     )
 
 
+async def _no_database(_: Request, error: Exception) -> JSONResponse:
+    logger.warning("The database did not answer: %s", type(error).__name__)
+    return JSONResponse({"detail": NO_DATABASE}, status_code=503)
+
+
 def create_app(shared: Services | None = None) -> FastAPI:
     app = FastAPI(title="Interview practice")
     app.state.services = shared or Services()
@@ -106,6 +115,7 @@ def create_app(shared: Services | None = None) -> FastAPI:
     app.add_exception_handler(InterviewGoneError, _plain_error(410))
     app.add_exception_handler(ConflictError, _plain_error(409))
     app.add_exception_handler(RequestValidationError, _invalid)
+    app.add_exception_handler(psycopg.Error, _no_database)
     app.add_api_route("/api/options", options)
     app.add_api_route("/api/results", results)
     for module in (interviews, coaches, developer):

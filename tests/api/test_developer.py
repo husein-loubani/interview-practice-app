@@ -83,5 +83,10 @@ def test_notes_on_kept_interviews(make_api, database_url):
 
 
 def test_kept_interviews_without_a_database(make_api):
-    response = make_api(developer=True).http.get("/api/developer/interviews")
-    assert response.status_code == 503 and "docker compose up" in response.json()["detail"]
+    http, path = make_api(developer=True).http, "/api/developer/interviews"
+    for response in (
+        http.get(path),
+        http.put(f"{path}/one/notes", json={"turn": 0, "text": "x"}),
+        http.delete(f"{path}/one"),
+    ):
+        assert response.status_code == 503 and "docker compose up" in response.json()["detail"]

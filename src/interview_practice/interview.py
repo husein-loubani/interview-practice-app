@@ -80,7 +80,6 @@ TURN_STATE = (
     "answers",
     "current",
     "status",
-    "spend_usd",
     "tokens",
     "clarifications",
     "fact_checks",
@@ -164,9 +163,13 @@ def _charge(session: InterviewSession, result: LLMResult) -> None:
 
 def _ask(session: InterviewSession, backend: Backend, messages: list[dict], **options) -> LLMResult:
     """Send for this session; after a refusal the interview stays on the model that answered."""
-    result = send(
-        backend, session.model_id, messages, allow_fallback=session.allow_fallback, **options
-    )
+    try:
+        result = send(
+            backend, session.model_id, messages, allow_fallback=session.allow_fallback, **options
+        )
+    except BilledError as error:
+        session.spend_usd += error.cost_usd
+        raise
     _charge(session, result)
     if result.fallback_from:
         session.model_id = result.served_by
@@ -505,12 +508,10 @@ def submit_answer(
             progress("writing")
             return _clarify(session, screening, backend)
         return _run_turn(session, screening, backend, repeat, progress)
-    except Exception as error:
+    except Exception:
+        # The turn is undone, but what it cost stays on the bill.
         for name, value in snapshot.items():
             setattr(session, name, value)
-        # The turn is undone, but what it cost stays on the bill.
-        billed = error.cost_usd if isinstance(error, BilledError) else 0.0
-        session.spend_usd += screening.cost_usd + billed
         raise
 
 

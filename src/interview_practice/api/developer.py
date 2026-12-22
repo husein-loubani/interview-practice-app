@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from typing import Annotated
 
-import psycopg
 from fastapi import APIRouter, Depends, HTTPException
 
 from interview_practice import config, tracing
@@ -22,7 +21,6 @@ from interview_practice.security import new_canary, screen_documents, validate_s
 
 router = APIRouter(prefix="/api/developer", dependencies=[Depends(developer_only)])
 Shared = Annotated[Services, Depends(services)]
-NO_DATABASE = "The database is not running. Start it with: docker compose up -d"
 
 
 def usable_models(backend: Backend) -> list[dict]:
@@ -177,10 +175,7 @@ def score(name: str, sample_id: str, body: CheckEntry) -> dict:
 
 @router.get("/interviews")
 def kept_interviews(shared: Shared) -> list[dict]:
-    try:
-        return shared.kept.all()
-    except psycopg.Error as error:
-        raise HTTPException(503, NO_DATABASE) from error
+    return shared.kept.all()
 
 
 @router.put("/interviews/{interview_id}/notes")
