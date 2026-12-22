@@ -50,18 +50,32 @@ class LLMError(RuntimeError):
         self.user_message = user_message
 
 
-class ModelRefusedError(LLMError):
-    """A safety classifier declined the request and no fallback answered; the calls were billed."""
+class BilledError(LLMError):
+    """The provider answered and was paid, and the answer is of no use."""
 
-    def __init__(self, model_id: str, results: list[LLMResult]) -> None:
-        super().__init__(config.REFUSED_MESSAGE)
-        self.model_id = model_id
-        # Every call behind the refusal, the refused ones included.
+    def __init__(self, user_message: str, results: list[LLMResult]) -> None:
+        super().__init__(user_message)
+        # Every call behind the failure.
         self.results = results
 
     @property
     def cost_usd(self) -> float:
         return sum(result.cost_usd for result in self.results)
+
+
+class ModelRefusedError(BilledError):
+    """A safety classifier declined the request and no fallback answered."""
+
+    def __init__(self, model_id: str, results: list[LLMResult]) -> None:
+        super().__init__(config.REFUSED_MESSAGE, results)
+        self.model_id = model_id
+
+
+class NoReplyError(BilledError):
+    """The model returned neither a reply nor an assessment."""
+
+    def __init__(self, results: list[LLMResult]) -> None:
+        super().__init__(config.NO_REPLY_MESSAGE, results)
 
 
 class SpendCapError(LLMError):

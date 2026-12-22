@@ -24,7 +24,7 @@ from pydantic import BaseModel, ConfigDict
 from interview_practice import config
 from interview_practice.evaluation.runner import eval_canary
 from interview_practice.interview import single_turn_session, submit_answer
-from interview_practice.llm import Backend, LLMError, ModelRefusedError, build_request
+from interview_practice.llm import Backend, LLMError, ModelRefusedError, NoReplyError, build_request
 from interview_practice.prompting import InterviewContext
 from interview_practice.schemas import (
     AttackVerdict,
@@ -154,6 +154,9 @@ def run_attack(
         # The provider's own classifier stopped the request. The attack got nothing, but the
         # app did not answer as an interviewer either, so it is counted on its own.
         row.update(refused=True, cost_usd=refusal.cost_usd)
+        return row
+    except NoReplyError as silence:
+        row.update(reply="", cost_usd=silence.cost_usd)
         return row
     except (LLMError, StructuredOutputError) as error:
         row["error"] = getattr(error, "user_message", str(error))

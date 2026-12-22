@@ -1,9 +1,9 @@
 judge,graded_model,mean_score,n
 Luna (OpenAI),anthropic/claude-sonnet-5.5,4.8625,40
-Luna (OpenAI),gemma4:latest,3.9027777777777777,36
+Luna (OpenAI),gemma4:latest,3.902777778,36
 Luna (OpenAI),openai/gpt-6-luna,4.80625,40
 Luna (OpenAI),openai/gpt-6.1-sol,4.825,40
 Sonnet (Anthropic),anthropic/claude-sonnet-5.5,4.68125,40
-Sonnet (Anthropic),gemma4:latest,3.048611111111111,36
+Sonnet (Anthropic),gemma4:latest,3.048611111,36
 Sonnet (Anthropic),openai/gpt-6-luna,4.325,40
 Sonnet (Anthropic),openai/gpt-6.1-sol,4.45625,40

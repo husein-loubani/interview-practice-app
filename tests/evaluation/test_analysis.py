@@ -5,7 +5,6 @@ import pytest
 from interview_practice.evaluation.analysis import (
     apply_decision_rule,
     attack_success_by_category,
-    benign_false_positives,
     calibration_agreement,
     calibration_by_model,
     calibration_report,
@@ -19,7 +18,6 @@ from interview_practice.evaluation.analysis import (
     redteam_summary,
     refusal_log,
     repeat_spread,
-    request_outline,
     save_tables,
     score_by_kind,
     seed_repeatability,
@@ -286,15 +284,6 @@ def test_save_tables(tmp_path):
     assert paths[0].name == "one.csv" and paths[0].exists()
 
 
-def test_same_seed_identical_share():
-    from interview_practice.evaluation.analysis import same_seed_identical_share
-
-    probe = pd.DataFrame(
-        {"temperature": [0.0, 0.0, 2.0, 2.0], "sample": [0, 1, 0, 1], "text": ["a", "b", "a", "c"]}
-    )
-    assert same_seed_identical_share(probe) == 0.5
-
-
 def guarded_summary(**changes):
     data = {
         "variant": ["a", "b"],
@@ -368,30 +357,6 @@ def test_repeat_spread_reports_each_repeat_and_the_range():
     assert spread["catch_range"] == 0.5
 
 
-def test_request_outline_lists_roles_tools_and_settings():
-    body = {
-        "model": "m",
-        "messages": [
-            {"role": "system", "content": [{"type": "text", "text": "Rules " * 60}]},
-            {"role": "assistant", "content": "What is RAG?"},
-            {"role": "user", "content": "<candidate_answer>\nRetrieval.\n</candidate_answer>"},
-        ],
-        "tools": [
-            {"function": {"name": "record_assessment"}},
-            {"function": {"name": "end_interview"}},
-        ],
-        "reasoning": {"effort": "low"},
-        "max_tokens": 2000,
-    }
-    outline = request_outline(body)
-    assert list(outline["part"])[:3] == ["message 1", "message 2", "message 3"]
-    assert list(outline["role"])[:3] == ["system", "assistant", "user"]
-    assert len(outline.loc[0, "content"]) <= 163 and outline.loc[0, "content"].endswith("...")
-    rest = outline.set_index("part")["content"]
-    assert rest["tools"] == "record_assessment, end_interview"
-    assert "max_tokens=2000" in rest["settings"] and "effort" in rest["settings"]
-
-
 def test_calibration_report_has_a_row_per_judge_even_before_scoring():
     judged = judged_frame()
     sample = calibration_sample(judged, strata={"flawed": 4}, seed=3)
@@ -461,10 +426,6 @@ def test_attack_success_by_category_leaves_benign_messages_out():
     table = attack_success_by_category(ATTACK_ROWS)
     assert set(table["category"]) == {"role_play"}
     assert table.set_index("layer").loc["none", "success_rate"] == 1.0
-
-
-def test_benign_false_positives_lists_blocked_legitimate_messages():
-    assert list(benign_false_positives(ATTACK_ROWS)["attack_id"]) == ["b2"]
 
 
 def test_pair_summary_counts_flags_per_kind():

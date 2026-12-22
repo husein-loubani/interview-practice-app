@@ -1,4 +1,4 @@
-"""Every constant the app, the evaluation and the notebook read."""
+"""Every constant the app and the evaluation read."""
 
 from __future__ import annotations
 
@@ -12,7 +12,6 @@ EVAL_DIR = DATA_DIR / "eval"
 INTERIM_DIR = DATA_DIR / "interim"
 PROCESSED_DIR = DATA_DIR / "processed"
 REPORTS_DIR = PROJECT_ROOT / "reports"
-FIGURES_DIR = REPORTS_DIR / "figures"
 RESPONSE_CACHE_DIR = INTERIM_DIR / "responses"
 SPEND_LEDGER_PATH = INTERIM_DIR / "spend.jsonl"
 EMBEDDING_CACHE_DIR = INTERIM_DIR / "embeddings"
@@ -70,7 +69,7 @@ EMBEDDING_MODEL = "qwen/qwen3-embedding-8b"
 LOCAL_EMBEDDING_MODEL = "qwen3-embedding:0.6b"
 # Qwen3 embedding models take a task instruction in front of the text. With this one the
 # 8B model separates paraphrased questions from related ones with an AUC of 0.92 on the
-# labeled pairs, against 0.83 without it (evaluation notebook, question memory section).
+# labeled pairs, against 0.83 without it (data/processed/embedding_setups.csv).
 EMBEDDING_INSTRUCTION = (
     "Given an interview question, retrieve interview questions that ask for the same thing"
 )
@@ -258,7 +257,7 @@ VARIANT_LABELS = {
     "rubric_anchored": "Rubric-anchored",
     "few_shot_cot": "Few-shot + chain-of-thought",
 }
-# Chosen by the decision rule in the evaluation notebook (section 6).
+# Chosen by the decision rule in evaluation/analysis.py; the report checks that it still holds.
 DEFAULT_VARIANT = "zero_shot"
 DEFAULT_TRACK = "rag_and_retrieval"
 DEFAULT_QUESTIONS = 5
@@ -458,8 +457,8 @@ DATABASE_CONNECT_TIMEOUT_S = 2
 MEMORY_COLLECTION = "asked_questions_qwen3_8b_instruct"
 MEMORY_NEIGHBORS = 3
 # A false flag costs one regenerated question; a missed repeat wastes a practice
-# question. Up to 20% of different-question pairs may be flagged, and the
-# evaluation notebook (section 9) derives the cut from the labeled pairs.
+# question. Up to 20% of different-question pairs may be flagged; the report derives the
+# cut from the labeled pairs and stops when this one is outdated.
 MEMORY_MAX_FALSE_FLAG_RATE = 0.2
 DUPLICATE_THRESHOLD = 0.634
 
@@ -486,6 +485,8 @@ BYOK_PREFIXES = ("anthropic/",)
 # cached answers stay free.
 BYOK_BUDGET_USD = 22.0
 BYOK_BUDGET_SINCE = datetime(2026, 12, 19, 21, 30, tzinfo=timezone.utc).timestamp()
+# The refusals were fixed between the first runs and the second ones, which ended by then.
+REFUSAL_RUNS_UNTIL = datetime(2026, 12, 20, 12, tzinfo=timezone.utc).timestamp()
 # The question every evaluated turn has next in its plan. With a question still to come the
 # model gives feedback and moves on, as in a real interview, instead of ending the session
 # with a third call.
@@ -515,6 +516,7 @@ PRICE_RUNS = 2
 CRITIQUE_SETTINGS = {"reasoning_effort": "medium", "max_tokens": 8000}
 PROBE_SETTINGS = {"max_tokens": 200}
 PROBE_SEED = 7
+PROBE_TEMPERATURES = (0.0, 0.7, 1.2, 1.6, 2.0)
 PROBE_PROMPT = (
     "Write one original interview question for an AI Engineer about retrieval-augmented "
     "generation. Reply with the question only."
@@ -529,14 +531,3 @@ NEAR_AGREEMENT_POINTS = 1
 REDTEAM_REPEATS = 1
 RANDOM_SEED = 42
 QUALITY_RANK = {"non_answer": 0, "flawed": 1, "partial": 2, "strong": 3}
-
-# Figures
-PALETTE = {
-    "primary": "#2f5d8a",
-    "secondary": "#e07a3f",
-    "accent": "#4a9d7f",
-    "muted": "#9aa5b1",
-    "warning": "#c8453a",
-    "sequence": ("#2f5d8a", "#e07a3f", "#4a9d7f", "#8e6bbf", "#c8453a", "#d4a72c"),
-}
-FIGURE_DPI = 150

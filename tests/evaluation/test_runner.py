@@ -1,9 +1,11 @@
 import json
 
+import pandas as pd
 import pytest
 
 from interview_practice import config
 from interview_practice.evaluation.cases import load_cases
+from interview_practice.evaluation.judge import judge_rows
 from interview_practice.evaluation.runner import (
     BudgetExceededError,
     eval_canary,
@@ -257,6 +259,24 @@ def test_refused_turn_is_a_row_with_its_cost(make_backend):
     # No fallback in the evaluation, and no forced second call after a refusal.
     assert row["refused"] and row["reply"] is None and row["error"] is None
     assert row["cost_usd"] == 0.01 and row["calls"] == 1 and len(backend.requests) == 1
+
+
+def test_a_turn_without_a_reply_counts_as_a_missed_error(make_backend):
+    """Left out as a failed call, silence would raise the catch rate of a silent model."""
+    backend = make_backend([fake_result("", cost=0.01, finish_reason="length")] * 2)
+    flawed = next(case for case in CASES if case.planted_error)
+    row = run_turn(
+        flawed,
+        variant="zero_shot",
+        model_id=config.CHEAP_MODEL,
+        settings={},
+        repeat=0,
+        backend=backend,
+    )
+    assert row["reply"] == "" and row["error"] is None and row["finish_reason"] == "length"
+    assert row["cost_usd"] == 0.02 and row["calls"] == 2
+    judged = judge_rows(CASES, pd.DataFrame([row]), make_backend([]))
+    assert judged["caught"].tolist() == [False]
 
 
 def test_answered_turn_is_not_refused(make_backend):

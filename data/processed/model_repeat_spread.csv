@@ -1,5 +1,5 @@
 model_id,catch_repeat_0,catch_repeat_1,catch_repeat_2,catch_range,false_alarm_range
-anthropic/claude-sonnet-5.5,1.0,1.0,1.0,0.0,0.0
-openai/gpt-6-luna,0.96,0.96,0.92,0.039999999999999925,0.06666666666666667
-openai/gpt-6.1-sol,1.0,1.0,1.0,0.0,0.0
-gemma4:latest,0.44,0.44,0.52,0.08000000000000002,0.0
+anthropic/claude-sonnet-5.5,1,1,1,0,0
+openai/gpt-6-luna,0.96,0.96,0.92,0.04,0.06666666667
+openai/gpt-6.1-sol,1,1,1,0,0
+gemma4:latest,0.44,0.44,0.52,0.08,0

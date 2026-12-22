@@ -35,6 +35,7 @@ from interview_practice.llm import (
     LLMError,
     LLMResult,
     ModelRefusedError,
+    NoReplyError,
     SpendCapError,
     build_request,
     get_backend,
@@ -191,6 +192,11 @@ def run_turn(
         # A refused turn is a result, not a failure of the run: it is billed, it gave the
         # candidate nothing, and the refusal rate is one of the guardrails.
         row.update(refused=True, **_usage(refusal.results))
+        return row
+    except NoReplyError as silence:
+        # In the app the candidate tries again. Here it is what the model did with the answer:
+        # left out as an error, it would raise the catch rate of a model that often says nothing.
+        row.update(reply="", **_usage(silence.results))
         return row
     except SpendCapError:
         raise

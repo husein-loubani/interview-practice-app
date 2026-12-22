@@ -1,8 +1,8 @@
 measure,Luna and Sonnet
-n,20.0
-caught_agreement,1.0
-specificity_kappa,0.21259842519685035
-actionability_kappa,0.30000000000000004
-accuracy_kappa,0.0
-tone_kappa,0.0
-mean_score_difference,0.42500000000000004
+n,20
+caught_agreement,1
+specificity_kappa,0.2125984252
+actionability_kappa,0.3
+accuracy_kappa,0
+tone_kappa,0
+mean_score_difference,0.425

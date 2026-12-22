@@ -23,9 +23,10 @@ from interview_practice.calculator import CALCULATE_TOOL, CALCULATOR, Calculator
 from interview_practice.factcheck import FactCheck, check_corrections
 from interview_practice.llm import (
     Backend,
-    LLMError,
+    BilledError,
     LLMResult,
     ModelRefusedError,
+    NoReplyError,
     send,
     without_reasoning,
 )
@@ -504,9 +505,9 @@ def submit_answer(
     except Exception as error:
         for name, value in snapshot.items():
             setattr(session, name, value)
-        if isinstance(error, ModelRefusedError):
-            # The turn is undone, but the provider billed every call of it.
-            session.spend_usd += screening.cost_usd + error.cost_usd
+        # The turn is undone, but what it cost stays on the bill.
+        billed = error.cost_usd if isinstance(error, BilledError) else 0.0
+        session.spend_usd += screening.cost_usd + billed
         raise
 
 
@@ -578,7 +579,7 @@ def _run_turn(
     assessment = record.assessment
     if assessment is None and not reply:
         # Rolled back like any failed call, so the candidate can send the answer again.
-        raise LLMError(config.NO_REPLY_MESSAGE)
+        raise NoReplyError(results)
     session.tool_compliance.append(not forced)
     # Every channel the candidate sees is checked: the reply and the recorded assessment.
     shown = reply + (assessment.model_dump_json() if assessment else "")

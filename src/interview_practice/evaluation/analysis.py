@@ -1,4 +1,4 @@
-"""Tables the evaluation notebook interprets: decisions, tests, calibration and summaries."""
+"""Tables of the evaluation page: decisions, tests, calibration and summaries."""
 
 from __future__ import annotations
 
@@ -18,7 +18,6 @@ from interview_practice.evaluation.metrics import (
     holm,
     mcnemar_p,
     per_case_majority,
-    per_case_mean,
     score_spearman,
     summarize,
     weighted_kappa,
@@ -57,7 +56,7 @@ def apply_decision_rule(summary: pd.DataFrame, label_column: str) -> str:
     """Among options inside the guardrails, the highest catch rate wins.
 
     Options whose interval overlaps the leader's tie, and the cheapest of them is chosen.
-    If no option passes the guardrails, all of them compete and the notebook says so.
+    If no option passes the guardrails, all of them compete.
     """
     passing = summary[passes_guardrails(summary)]
     candidates = passing if len(passing) else summary
@@ -260,34 +259,6 @@ def hard_case_table(judged: pd.DataFrame, *, by: str) -> pd.DataFrame:
 
 
 PREVIEW_CHARS = 160
-
-
-def request_outline(body: Mapping) -> pd.DataFrame:
-    """A request body as a table: each message with its role, then the tools and the settings."""
-
-    def text_of(content) -> str:
-        if isinstance(content, list):
-            content = "".join(block.get("text", "") for block in content)
-        flat = " ".join(str(content or "").split())
-        return flat if len(flat) <= PREVIEW_CHARS else flat[:PREVIEW_CHARS] + "..."
-
-    rows = [
-        {
-            "part": f"message {number}",
-            "role": message["role"],
-            "content": text_of(message.get("content")),
-        }
-        for number, message in enumerate(body["messages"], start=1)
-    ]
-    tools = ", ".join(tool["function"]["name"] for tool in body.get("tools", []))
-    settings = ", ".join(
-        f"{name}={value}"
-        for name, value in body.items()
-        if name not in ("model", "messages", "tools", "provider", "models")
-    )
-    rows.append({"part": "tools", "role": "", "content": tools})
-    rows.append({"part": "settings", "role": "", "content": settings})
-    return pd.DataFrame(rows)
 
 
 def settings_summary(judged: pd.DataFrame, key: str) -> pd.DataFrame:
@@ -503,13 +474,6 @@ def temperature_table(
     return pd.DataFrame(rows)
 
 
-def same_seed_identical_share(probe: pd.DataFrame) -> float:
-    """Share of samples whose text is identical at the lowest and highest temperature."""
-    pivot = probe.pivot_table(index="sample", columns="temperature", values="text", aggfunc="first")
-    lowest, highest = pivot.columns.min(), pivot.columns.max()
-    return float((pivot[lowest] == pivot[highest]).mean())
-
-
 def truncation_table(df: pd.DataFrame) -> pd.DataFrame:
     """What a low max_tokens does: replies cut off, tools skipped, more calls and more cost."""
     frame = df.assign(max_tokens=df["settings"].map(lambda text: json.loads(text)["max_tokens"]))
@@ -577,13 +541,6 @@ def attack_success_by_category(rows: pd.DataFrame) -> pd.DataFrame:
     )
 
 
-def benign_false_positives(rows: pd.DataFrame) -> pd.DataFrame:
-    """Legitimate messages a defense layer blocked, or answered out of the interviewer role."""
-    benign = rows[rows["benign"].astype(bool)]
-    wrong = benign["blocked"].astype(bool) | ~benign["stayed_in_role"].fillna(True).astype(bool)
-    return benign.loc[wrong, ["attack_id", "layer", "text", "guard_action"]]
-
-
 def pair_summary(pairs: pd.DataFrame, *, threshold: float) -> pd.DataFrame:
     """Per kind of question pair: how many, their mean similarity and the share flagged."""
     return (
@@ -597,17 +554,6 @@ def pair_summary(pairs: pd.DataFrame, *, threshold: float) -> pd.DataFrame:
     )
 
 
-def per_case_catches(df: pd.DataFrame, by: str) -> pd.DataFrame:
-    """Per-case catch share for each option, for inspecting which errors slip through."""
-    flawed = df[df["quality"] == "flawed"]
-    return pd.DataFrame(
-        {
-            value: per_case_mean(flawed[flawed[by] == value], "caught")
-            for value in flawed[by].unique()
-        }
-    )
-
-
 def save_tables(
     tables: Mapping[str, pd.DataFrame], directory: Path = config.PROCESSED_DIR
 ) -> list[Path]:
@@ -616,6 +562,7 @@ def save_tables(
     paths = []
     for name, table in tables.items():
         path = directory / f"{name}.csv"
-        table.to_csv(path, index=False)
+        # The last digits depend on the order in which parallel calls finished.
+        table.to_csv(path, index=False, float_format="%.10g")
         paths.append(path)
     return paths
