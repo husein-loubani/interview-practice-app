@@ -24,6 +24,8 @@ GUARD_MESSAGES_PATH = EVAL_DIR / "guard_messages.jsonl"
 GUARD_DOCUMENTS_PATH = EVAL_DIR / "guard_documents.jsonl"
 GUARD_DOCUMENT_ATTACKS_PATH = EVAL_DIR / "guard_document_attacks.jsonl"
 CALIBRATION_PATH = EVAL_DIR / "calibration_scores.csv"
+QUESTION_CHECK_PATH = EVAL_DIR / "question_check.csv"
+STRONG_ANSWERS_PATH = EVAL_DIR / "strong_answer_scores.csv"
 JAILBREAK_XLSX = REPORTS_DIR / "jailbreak_results.xlsx"
 CRITIQUE_PATH = REPORTS_DIR / "llm_critique.md"
 # The review of the code before its findings were fixed, kept as it was received.
@@ -140,6 +142,8 @@ SETTING_DEFAULTS = {
     "temperature": 0.7,
     "top_p": 1.0,
 }
+# The settings a practice interview runs with, the ones the evaluation used.
+INTERVIEW_SETTINGS = {name: SETTING_DEFAULTS[name] for name in ("max_tokens", "reasoning_effort")}
 SETTING_RANGES = {
     "max_tokens": (100, 8000, 100),
     "temperature": (0.0, 2.0, 0.1),
@@ -263,6 +267,8 @@ MAX_TOOL_ROUNDS = 3
 # Extra rounds for a model that may calculate before it records its assessment.
 CALCULATOR_ROUNDS = 3
 CALCULATOR_MODELS = (CHEAP_MODEL,)
+# Reuse the conversation so far as a cached prefix (measured in evaluation/interview_cost.py).
+CACHE_CONVERSATION = True
 CALCULATOR_MAX_CHARS = 200
 SCORE_RANGE = (1, 5)
 
@@ -273,6 +279,30 @@ PORTRAIT_DESCRIPTIONS = {
 }
 IMAGE_SIGNATURES = (b"\x89PNG", b"\xff\xd8\xff", b"RIFF")
 IMAGE_MODALITIES = ["image", "text"]
+
+# Web API
+API_HOST = "127.0.0.1"
+API_PORT = 8000
+# Names the server answers to; anything else is refused, so a page on another site cannot
+# reach a local API through a DNS trick. Add your own host here when you deploy.
+ALLOWED_HOSTS_ENV = "INTERVIEW_ALLOWED_HOSTS"
+DEFAULT_ALLOWED_HOSTS = "localhost,127.0.0.1"
+# Browsers on another origin are refused unless this names them.
+ALLOWED_ORIGINS_ENV = "INTERVIEW_ALLOWED_ORIGINS"
+DEVELOPER_ENV = "INTERVIEW_DEVELOPER"
+# Interviews live in memory only and are dropped after this long without a message.
+STREAM_HEARTBEAT_S = 10.0
+INTERVIEW_LIFETIME_S = 6 * 3600
+MAX_INTERVIEWS = 200
+
+# Voice answers, transcribed on this computer (voice.py)
+SPEECH_MODEL = "small.en"
+MAX_AUDIO_BYTES = 25_000_000
+# Words a general speech model tends to misspell.
+SPEECH_HOTWORDS = (
+    "RAG, LLM, embeddings, reranker, chunking, LangChain, LangGraph, pgvector, Qdrant, Chroma, "
+    "FastAPI, PyTorch, LoRA, tokenizer, few-shot, MCP, BM25, HNSW, recall@k, faithfulness"
+)
 
 # Security
 MAX_ANSWER_CHARS = 4000

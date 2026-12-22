@@ -1,0 +1,181 @@
+"""
+Sheets a person fills in, one item at a time, without seeing what would bias them.
+
+Two questions of the evaluation need a human answer. Are the generated questions and their key
+points right, and are senior questions harder than junior ones? And which interviewer scores a
+strong answer the way a person would? Each sheet lists the columns the scorer sees; every other
+column (the level asked for, the model that wrote it) stays out of what the page receives.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from collections.abc import Sequence
+from dataclasses import asdict, dataclass
+from pathlib import Path
+
+import pandas as pd
+
+from interview_practice import config
+from interview_practice.evaluation.cases import EvalCase
+
+
+@dataclass(frozen=True)
+class Field:
+    name: str
+    label: str
+    # Allowed values with what they mean; without options the field is free text.
+    options: tuple[tuple[str, str], ...] = ()
+    optional: bool = False
+
+
+@dataclass(frozen=True)
+class Sheet:
+    name: str
+    title: str
+    task: str
+    path: Path
+    shown: tuple[str, ...]
+    fields: tuple[Field, ...]
+
+
+SCORES = (
+    ("1", "Wrong or empty"),
+    ("2", "Major gaps"),
+    ("3", "Correct but shallow"),
+    ("4", "Strong, small gap"),
+    ("5", "Nothing to add"),
+)
+NOTE = Field("note", "Note", optional=True)
+SHEETS = {
+    sheet.name: sheet
+    for sheet in (
+        Sheet(
+            "questions",
+            "Generated questions",
+            "Judge the key points and how hard the question is. The level it was written for is "
+            "hidden.",
+            config.QUESTION_CHECK_PATH,
+            ("question", "key_points"),
+            (
+                Field(
+                    "points_correct",
+                    "Are the key points right?",
+                    (("yes", "All of them"), ("partly", "Some are wrong"), ("no", "Most wrong")),
+                ),
+                Field(
+                    "points_fit",
+                    "Do they cover what a good answer needs?",
+                    (("yes", "Yes"), ("partly", "Something is missing"), ("no", "No")),
+                ),
+                Field(
+                    "perceived_level",
+                    "Who would you ask this?",
+                    (("easy", "Junior"), ("medium", "Mid-level"), ("hard", "Senior")),
+                ),
+                NOTE,
+            ),
+        ),
+        Sheet(
+            "strong-answers",
+            "Strong answers",
+            "Score each answer as if you were the interviewer. What the models gave is hidden "
+            "until you finish.",
+            config.STRONG_ANSWERS_PATH,
+            ("question", "answer"),
+            (Field("human_overall", "Overall score", SCORES), NOTE),
+        ),
+    )
+}
+
+
+def _shuffled(frame: pd.DataFrame) -> pd.DataFrame:
+    """Mixed order, so neighbors do not give away the level or the topic."""
+    mixed = frame.sample(frac=1, random_state=config.RANDOM_SEED).reset_index(drop=True)
+    mixed.insert(0, "sample_id", [str(number) for number in range(1, len(mixed) + 1)])
+    return mixed
+
+
+def write_sheet(sheet: Sheet, rows: pd.DataFrame) -> None:
+    """A new sheet with empty answers. A sheet that was started is never overwritten."""
+    if sheet.path.exists() and progress(sheet)["done"]:
+        raise FileExistsError(f"{sheet.path.name} already holds scores")
+    _save(sheet, _shuffled(rows).assign(**{field.name: "" for field in sheet.fields}))
+
+
+def strong_answer_rows(cases: Sequence[EvalCase]) -> pd.DataFrame:
+    """Every correct answer of the evaluation set."""
+    return pd.DataFrame(
+        [
+            {"case_id": case.case_id, "question": case.question, "answer": case.answer}
+            for case in cases
+            if case.quality == "strong"
+        ]
+    )
+
+
+def read_sheet(sheet: Sheet) -> pd.DataFrame:
+    return pd.read_csv(sheet.path, dtype=str, keep_default_na=False)
+
+
+def _save(sheet: Sheet, frame: pd.DataFrame) -> None:
+    """Replace the file in one step, so a crash cannot leave half a sheet."""
+    temporary = sheet.path.with_suffix(".tmp")
+    frame.to_csv(temporary, index=False)
+    os.replace(temporary, sheet.path)
+
+
+def _finished(sheet: Sheet, frame: pd.DataFrame) -> pd.Series:
+    needed = [field.name for field in sheet.fields if not field.optional]
+    return (frame[needed] != "").all(axis=1)
+
+
+def progress(sheet: Sheet) -> dict:
+    if not sheet.path.exists():
+        return {"done": 0, "total": 0}
+    frame = read_sheet(sheet)
+    return {"done": int(_finished(sheet, frame).sum()), "total": len(frame)}
+
+
+def sheet_view(sheet: Sheet) -> dict:
+    """What the page receives: the shown columns and the scorer's own entries, nothing else."""
+    frame = read_sheet(sheet) if sheet.path.exists() else pd.DataFrame()
+    names = [field.name for field in sheet.fields]
+    items = [
+        {
+            "id": row["sample_id"],
+            "shown": {
+                column: json.loads(row[column]) if column == "key_points" else row[column]
+                for column in sheet.shown
+            },
+            "values": {name: row[name] for name in names},
+        }
+        for row in frame.to_dict("records")
+    ]
+    return {
+        "name": sheet.name,
+        "title": sheet.title,
+        "task": sheet.task,
+        "fields": [asdict(field) for field in sheet.fields],
+        "items": items,
+        **progress(sheet),
+    }
+
+
+def record(sheet: Sheet, sample_id: str, values: dict[str, str]) -> None:
+    """Store one item's answers. Raises KeyError for an unknown item, ValueError for a bad value."""
+    fields = {field.name: field for field in sheet.fields}
+    for name, value in values.items():
+        if name not in fields:
+            raise ValueError(f"Unknown field: {name}")
+        allowed = {option for option, _ in fields[name].options}
+        if allowed and value not in allowed:
+            raise ValueError(f"{value!r} is not an option for {name}")
+    frame = read_sheet(sheet)
+    match = frame.index[frame["sample_id"] == sample_id]
+    if not len(match):
+        raise KeyError(sample_id)
+    for name, value in values.items():
+        frame.loc[match[0], name] = value.strip()
+    _save(sheet, frame)

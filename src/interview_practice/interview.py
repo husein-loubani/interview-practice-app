@@ -189,6 +189,7 @@ def prepare_questions(
     memory: QuestionMemory | None,
     *,
     use_guard: bool = True,
+    progress: Progress = lambda stage: None,
 ) -> list[str]:
     """Generate the question plan, replace questions asked before, and build the system prompt.
 
@@ -196,7 +197,9 @@ def prepare_questions(
     when one of them holds instructions for the AI.
     """
     if use_guard:
+        progress("checking_documents")
         session.spend_usd += screen_documents(session.context.documents, backend)
+    progress("writing_questions")
     wanted = session.context.num_questions
     questions = _request_questions(session, backend, avoid=[])[:wanted]
     notes = []
