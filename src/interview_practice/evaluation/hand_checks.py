@@ -17,6 +17,7 @@ from itertools import product
 from pathlib import Path
 
 import pandas as pd
+from scipy.stats import mannwhitneyu
 
 from interview_practice import config
 from interview_practice.evaluation.cases import EvalCase
@@ -205,3 +206,60 @@ def record(sheet: Sheet, sample_id: str, values: dict[str, str]) -> None:
     for name, value in values.items():
         frame.loc[match[0], name] = value.strip()
     _save(sheet, frame)
+
+
+def scored(sheet: Sheet) -> pd.DataFrame | None:
+    """The finished sheet, or None while an answer is missing."""
+    state = progress(sheet)
+    return read_sheet(sheet) if state["total"] and state["done"] == state["total"] else None
+
+
+LEVELS = ("easy", "medium", "hard")
+
+
+def question_table(scores: pd.DataFrame) -> pd.DataFrame:
+    """Per level asked for: how often the key points hold, and which level the person saw."""
+    records = []
+    for level, rows in scores.groupby("asked_level"):
+        records.append(
+            {
+                "asked_level": level,
+                "questions": len(rows),
+                "points_correct": rows["points_correct"].eq("yes").mean(),
+                "points_fit": rows["points_fit"].eq("yes").mean(),
+                **{
+                    f"seen_as_{seen}": int(rows["perceived_level"].eq(seen).sum())
+                    for seen in LEVELS
+                },
+                "mean_perceived_level": rows["perceived_level"].map(LEVELS.index).mean(),
+            }
+        )
+    return pd.DataFrame(records)
+
+
+def senior_is_harder(scores: pd.DataFrame) -> float:
+    """One-sided p-value (Mann-Whitney U) for: senior questions look harder than junior ones."""
+    seen = scores["perceived_level"].map(LEVELS.index)
+    hard, easy = (seen[scores["asked_level"] == level] for level in ("hard", "easy"))
+    return float(mannwhitneyu(hard, easy, alternative="greater").pvalue)
+
+
+def strong_answer_table(scores: pd.DataFrame, turns: pd.DataFrame) -> pd.DataFrame:
+    """Each interviewer's mean score for an answer next to the person's."""
+    human = scores.set_index("case_id")["human_overall"].astype(int)
+    records = []
+    for model_id, rows in turns.groupby("model_id", sort=False):
+        given = rows.groupby("case_id")["overall"].mean().reindex(human.index)
+        gap = given - human
+        records.append(
+            {
+                "model": model_id,
+                "answers": int(gap.notna().sum()),
+                "human_mean": human.mean(),
+                "model_mean": given.mean(),
+                "mean_gap": gap.mean(),
+                "mean_absolute_gap": gap.abs().mean(),
+                "within_half_a_point": gap.abs().le(0.5).mean(),
+            }
+        )
+    return pd.DataFrame(records)

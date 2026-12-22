@@ -93,6 +93,11 @@ def _judge_one(
     return {VERDICT_COLUMNS[name]: value for name, value in verdict.model_dump().items()}
 
 
+def as_records(rows: pd.DataFrame) -> list[dict]:
+    """Rows as dicts with None for a missing value: pandas 3 gives NaN, which counts as true."""
+    return rows.astype(object).where(rows.notna(), None).to_dict("records")
+
+
 def judge_rows(
     cases: Sequence[EvalCase],
     rows: pd.DataFrame,
@@ -104,7 +109,7 @@ def judge_rows(
 ) -> pd.DataFrame:
     """The rows with the judge's verdict columns added."""
     by_id = {case.case_id: case for case in cases}
-    records = rows.to_dict("records")
+    records = as_records(rows)
     with ThreadPoolExecutor(max_workers=workers) as pool:
         verdicts = list(
             pool.map(

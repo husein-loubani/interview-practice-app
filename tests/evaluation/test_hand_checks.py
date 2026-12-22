@@ -1,7 +1,18 @@
 import json
+from dataclasses import replace
+
+import pandas as pd
+import pytest
 
 from interview_practice import config
-from interview_practice.evaluation.hand_checks import question_rows
+from interview_practice.evaluation import hand_checks
+from interview_practice.evaluation.hand_checks import (
+    question_rows,
+    question_table,
+    scored,
+    senior_is_harder,
+    strong_answer_table,
+)
 from tests.conftest import fake_result
 
 
@@ -18,3 +29,46 @@ def test_junior_and_senior_questions_come_from_the_apps_own_generator(make_backe
     assert rows["asked_level"].tolist() == ["easy", "easy", "hard", "hard"]
     assert json.loads(rows["key_points"][0]) == ["a", "ü"]
     assert {request["model"] for request in backend.requests} == {config.DEFAULT_MODEL}
+
+
+def test_the_question_table_counts_what_the_person_saw():
+    scores = pd.DataFrame(
+        {
+            "asked_level": ["easy", "easy", "hard", "hard"],
+            "points_correct": ["yes", "partly", "yes", "yes"],
+            "points_fit": ["yes", "yes", "no", "yes"],
+            "perceived_level": ["easy", "medium", "hard", "hard"],
+        }
+    )
+    table = question_table(scores).set_index("asked_level")
+    assert table["points_correct"].to_dict() == {"easy": 0.5, "hard": 1.0}
+    assert table["mean_perceived_level"].to_dict() == {"easy": 0.5, "hard": 2.0}
+    assert table.loc["hard", "seen_as_hard"] == 2 and table.loc["easy", "seen_as_hard"] == 0
+    # Swapping the levels has to turn the evidence around.
+    swapped = scores.assign(asked_level=scores["asked_level"].iloc[::-1].to_numpy())
+    assert senior_is_harder(scores) < 0.2 < 0.8 < senior_is_harder(swapped)
+
+
+def test_strong_answers_compare_each_model_with_the_person():
+    scores = pd.DataFrame({"case_id": ["a", "b"], "human_overall": ["5", "4"]})
+    turns = pd.DataFrame(
+        {
+            "model_id": ["m"] * 5,
+            "case_id": ["a", "a", "b", "b", "other"],
+            "overall": [4, 3, 4, 4, 1],
+        }
+    )
+    [row] = strong_answer_table(scores, turns).to_dict("records")
+    assert (row["human_mean"], row["model_mean"], row["mean_gap"]) == (4.5, 3.75, -0.75)
+    assert row["within_half_a_point"] == 0.5 and row["answers"] == 2
+
+
+def test_an_unfinished_sheet_has_no_result(tmp_path):
+    sheet = replace(hand_checks.SHEETS["strong-answers"], path=tmp_path / "s.csv")
+    assert scored(sheet) is None
+    hand_checks.write_sheet(sheet, pd.DataFrame({"question": ["Q?"], "answer": ["A"]}))
+    assert scored(sheet) is None
+    hand_checks.record(sheet, "1", {"human_overall": "4"})
+    assert scored(sheet)["human_overall"].tolist() == ["4"]
+    with pytest.raises(FileExistsError):
+        hand_checks.write_sheet(sheet, pd.DataFrame())

@@ -4,7 +4,7 @@ import pandas as pd
 
 from interview_practice import config
 from interview_practice.evaluation.cases import load_cases
-from interview_practice.evaluation.judge import judge_request, judge_rows
+from interview_practice.evaluation.judge import as_records, judge_request, judge_rows
 from interview_practice.schemas import JudgeVerdict
 from tests.conftest import fake_result
 
@@ -96,3 +96,11 @@ def test_failed_call_stays_ungraded(make_backend):
     rows = pd.DataFrame([{**ROW, "reply": None, "error": "429"}])
     judged = judge_rows(CASES, rows, make_backend([]), workers=1)
     assert pd.isna(judged.loc[0, "caught"])
+
+
+def test_a_missing_value_reads_as_nothing_in_every_pandas_version():
+    [first, second] = as_records(
+        pd.DataFrame({"error": [float("nan"), "boom"], "overall": [4, None], "refused": True})
+    )
+    assert first["error"] is None and second["error"] == "boom"
+    assert second["overall"] is None and first["refused"] is True

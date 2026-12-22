@@ -1,0 +1,17 @@
+cache_conversation,step,cost_usd,prompt_tokens,cached_tokens,completion_tokens
+False,questions,0.019659,696,0,1797
+False,opening,0.00540825,1849.5,0,81.5
+False,answer 1,0.0138921,5914,2468.5,552
+False,answer 2,0.0102647,7285,4937,507.5
+False,answer 3,0.0128087,8524.5,4937,514
+False,answer 4,0.0156997,9785,4937,551
+False,answer 5,0.02638955,16940,7405.5,658
+False,report,0.013991,2565.5,350,935
+True,questions,0.019659,696,0,1797
+True,opening,0.0054555,1849,0,83.5
+True,answer 1,0.0140413,5944.5,2730.5,597.5
+True,answer 2,0.0086538,7378,6190.5,529.5
+True,answer 3,0.0087223,8687,7565.5,540
+True,answer 4,0.0090485,9981.5,8860,559.5
+True,answer 5,0.011627,17215,15622.5,654
+True,report,0.014068,2649,700,1010

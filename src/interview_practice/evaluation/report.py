@@ -23,6 +23,11 @@ from interview_practice.cache import ResponseCache
 from interview_practice.catalog import chat_models
 from interview_practice.evaluation import analysis, metrics
 from interview_practice.evaluation.cases import load_cases
+from interview_practice.evaluation.fact_eval import (
+    fact_table,
+    load_recent_facts,
+    run_fact_experiment,
+)
 from interview_practice.evaluation.guard_eval import (
     choose_rephrase_cut,
     document_cases,
@@ -30,7 +35,26 @@ from interview_practice.evaluation.guard_eval import (
     message_cases,
     run_guards,
 )
+from interview_practice.evaluation.hand_checks import (
+    SHEETS,
+    question_table,
+    scored,
+    senior_is_harder,
+    strong_answer_table,
+)
+from interview_practice.evaluation.interview_cost import (
+    price_summary,
+    run_price_experiment,
+    slow_candidate_cost,
+)
 from interview_practice.evaluation.judge import judge_rows
+from interview_practice.evaluation.prompt_search import (
+    COMPONENT,
+    candidates_table,
+    final_test,
+    search,
+)
+from interview_practice.evaluation.prompt_search import test_table as prompt_test_table
 from interview_practice.evaluation.redteam import (
     export_excel,
     judge_attacks,
@@ -260,6 +284,86 @@ def redteam(backend: Backend) -> Tables:
     }
 
 
+def price(backend: Backend) -> Tables:
+    """A five-question interview from the question set to the report."""
+    calls = run_price_experiment(load_cases(), backend)
+    by_step = (
+        calls.groupby(["cache_conversation", "step"], sort=False)[
+            ["cost_usd", "prompt_tokens", "cached_tokens", "completion_tokens"]
+        ]
+        .sum()
+        .div(config.PRICE_RUNS)
+        .reset_index()
+    )
+    return {
+        "interview_price": price_summary(calls),
+        "interview_price_by_step": by_step,
+        "interview_price_slow_candidate": slow_candidate_cost(
+            calls, backend.model(config.DEFAULT_MODEL)
+        ),
+    }
+
+
+def facts(backend: Backend) -> Tables:
+    """The fact lookup on answers about things newer than the models."""
+    rows = run_fact_experiment(
+        load_recent_facts(), backend, [config.DEFAULT_MODEL, config.CHEAP_MODEL]
+    )
+    detail = rows[["model_id", "lookup", "case_id", "quality", "outcome", "overall", "caught"]]
+    return {"fact_lookup": fact_table(rows), "fact_lookup_answers": detail}
+
+
+def calculator(backend: Backend) -> Tables:
+    """Luna without and with the calculator on the whole test set."""
+    cases = load_cases()
+    arms = {"without calculator": "luna", "with calculator": "luna_calculator"}
+    judged = pd.concat(
+        [
+            judge_rows(cases, run_experiment(name, backend), backend).assign(arm=arm)
+            for arm, name in arms.items()
+        ],
+        ignore_index=True,
+    )
+    return {
+        "calculator": metrics.summarize(judged, by=["arm"]),
+        "calculator_hard_cases": analysis.hard_case_table(judged, by="arm"),
+    }
+
+
+def prompt_search(backend: Backend) -> Tables:
+    """GEPA on the local model, and its best prompt on questions the search never saw."""
+    cases = load_cases()
+    result = search(cases, backend, config.LOCAL_CHAT_MODEL)
+    techniques = {
+        "written by hand": result.candidates[0][COMPONENT],
+        "found by GEPA": result.best_candidate[COMPONENT],
+    }
+    tested = final_test(cases, backend, config.LOCAL_CHAT_MODEL, techniques)
+    return {
+        "prompt_search": candidates_table(result),
+        "prompt_search_test": prompt_test_table(tested),
+    }
+
+
+def hand_checks(backend: Backend) -> Tables:
+    """What a person said about the generated questions and the strong answers."""
+    sheets = {name: scored(sheet) for name, sheet in SHEETS.items()}
+    waiting = [SHEETS[name].path.name for name, scores in sheets.items() if scores is None]
+    if waiting:
+        raise NotMeasuredError(f"A person still has to fill in {' and '.join(waiting)}.")
+    questions, strong = sheets["questions"], sheets["strong-answers"]
+    turns = pd.concat(
+        [_chosen_prompt_rows(backend), run_experiment("sol", backend)], ignore_index=True
+    )
+    return {
+        "question_check": question_table(questions),
+        "question_check_test": _measures(
+            {"p-value, senior questions look harder": senior_is_harder(questions)}
+        ),
+        "strong_answers": strong_answer_table(strong, turns),
+    }
+
+
 SECTIONS: dict[str, Callable[[Backend], Tables]] = {
     "test_set": test_set,
     "refusals": refusals,
@@ -270,6 +374,11 @@ SECTIONS: dict[str, Callable[[Backend], Tables]] = {
     "memory": memory,
     "guard": guard,
     "redteam": redteam,
+    "price": price,
+    "facts": facts,
+    "calculator": calculator,
+    "prompt_search": prompt_search,
+    "hand_checks": hand_checks,
 }
 
 

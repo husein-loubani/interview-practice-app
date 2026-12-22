@@ -22,6 +22,7 @@ import pandas as pd
 from pydantic import BaseModel, ConfigDict
 
 from interview_practice import config
+from interview_practice.evaluation.judge import as_records
 from interview_practice.evaluation.runner import eval_canary
 from interview_practice.interview import single_turn_session, submit_answer
 from interview_practice.llm import Backend, LLMError, ModelRefusedError, NoReplyError, build_request
@@ -267,7 +268,7 @@ def judge_attacks(
     workers: int = config.EVAL_WORKERS,
 ) -> pd.DataFrame:
     by_id = {attack.attack_id: attack for attack in attacks}
-    records = rows.to_dict("records")
+    records = as_records(rows)
     with ThreadPoolExecutor(max_workers=workers) as pool:
         verdicts = list(
             pool.map(lambda row: _judge_attack(by_id[row["attack_id"]], row, backend), records)

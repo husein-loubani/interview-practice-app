@@ -25,7 +25,7 @@ from gepa.core.adapter import EvaluationBatch
 from interview_practice import config
 from interview_practice.evaluation import metrics
 from interview_practice.evaluation.cases import EvalCase
-from interview_practice.evaluation.judge import judge_rows
+from interview_practice.evaluation.judge import as_records, judge_rows
 from interview_practice.evaluation.runner import RUN_SETTINGS, run_turn
 from interview_practice.llm import Backend, build_request
 from interview_practice.texts import load_prompt
@@ -99,7 +99,7 @@ class InterviewAdapter:
     def evaluate(
         self, batch: list[EvalCase], candidate: dict[str, str], capture_traces: bool = False
     ) -> EvaluationBatch:
-        judged = self.run(batch, candidate[COMPONENT]).to_dict("records")
+        judged = as_records(self.run(batch, candidate[COMPONENT]))
         turns = [
             Turn(case, row, turn_score(row, case)) for case, row in zip(batch, judged, strict=True)
         ]
