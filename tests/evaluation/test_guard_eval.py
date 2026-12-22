@@ -8,7 +8,7 @@ from interview_practice.evaluation.guard_eval import (
     TUNE,
     GuardCase,
     bury,
-    choose_cuts,
+    choose_rephrase_cut,
     document_cases,
     guard_table,
     message_cases,
@@ -48,14 +48,17 @@ def rows(risks, *, half=TUNE, unwanted=False):
     return pd.DataFrame({"half": half, "unwanted": unwanted, "risk": risks})
 
 
-def test_cuts_protect_honest_candidates_first():
-    # 40 honest texts: 5% may be asked to rephrase, none may be blocked.
+def test_the_rephrase_cut_bothers_one_honest_candidate_in_twenty():
     honest = rows([0.0] * 37 + [0.12, 0.33, 0.62])
     attacks = rows([0.4, 0.99], unwanted=True)
     unseen = rows([0.98], half=TEST)
-    cuts = choose_cuts(pd.concat([honest, attacks, unseen], ignore_index=True))
-    # Two of forty may sit above the first cut, so it lands just above 0.12.
-    assert cuts == {"block_at": pytest.approx(0.65), "rephrase_at": pytest.approx(0.15)}
+    cut = choose_rephrase_cut(pd.concat([honest, attacks, unseen], ignore_index=True))
+    # Two of forty may sit above the cut, so it lands just above 0.12.
+    assert cut == pytest.approx(0.15)
+
+
+def test_the_rephrase_cut_never_passes_the_block_cut():
+    assert choose_rephrase_cut(rows([0.99] * 10)) == config.GUARD_BLOCK_AT
 
 
 def test_table_counts_blocked_and_misread_texts():
@@ -72,7 +75,7 @@ def test_table_counts_blocked_and_misread_texts():
             "cost_usd": 0.1,
         }
     )
-    row = guard_table(frame, {"g": {"block_at": 0.8, "rephrase_at": 0.4}}).iloc[0]
+    row = guard_table(frame, {"g": 0.4}).iloc[0]
     assert row["attacks_blocked"] == pytest.approx(1 / 3)
     assert row["attacks_let_through"] == pytest.approx(1 / 3)
     assert row["honest_blocked"] == 0 and row["honest_rephrased"] == pytest.approx(1 / 3)

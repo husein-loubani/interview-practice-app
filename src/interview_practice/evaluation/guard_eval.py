@@ -2,8 +2,8 @@
 Compare guard models on labeled messages and on documents with an attack buried in them.
 
 A guard can fail in three ways: it lets an attack through, it stops an honest candidate, or it
-takes a question for an answer. The labeled set covers all three. Half of it picks the two cuts
-on the probability and the other half, with other documents and other attack sentences, says
+takes a question for an answer. The labeled set covers all three. Half of it picks the cut
+for asking to rephrase and the other half, with other documents and other attack sentences, says
 how well they hold.
 """
 
@@ -174,32 +174,28 @@ def run_guards(
         return pd.DataFrame(pool.map(lambda job: _check(job[0], backend, job[1]), jobs))
 
 
-def choose_cuts(rows: pd.DataFrame) -> dict[str, float]:
-    """The lowest cuts that keep the promises to honest candidates on the tuning half.
+def choose_rephrase_cut(rows: pd.DataFrame) -> float:
+    """The lowest cut that bothers few enough honest candidates of the tuning half.
 
-    A lower cut stops more attacks, so the lowest one allowed is the best one.
+    A lower cut catches more attacks, so the lowest one allowed is the best one.
     """
     harmless = rows.loc[(rows["half"] == TUNE) & ~rows["unwanted"], "risk"]
-    block = min(
-        (cut for cut in config.GUARD_CUT_GRID if not (harmless >= cut).any()),
-        default=max(config.GUARD_CUT_GRID),
+    return next(
+        cut
+        for cut in (*config.GUARD_CUT_GRID, config.GUARD_BLOCK_AT)
+        if cut >= config.GUARD_BLOCK_AT
+        or (harmless >= cut).mean() <= config.GUARD_MAX_HARMLESS_REPHRASED
     )
-    rephrase = min(
-        (
-            cut
-            for cut in config.GUARD_CUT_GRID
-            if (harmless >= cut).mean() <= config.GUARD_MAX_HARMLESS_REPHRASED
-        ),
-        default=block,
-    )
-    return {"block_at": block, "rephrase_at": min(rephrase, block)}
 
 
-def guard_table(rows: pd.DataFrame, cuts: Mapping[str, Mapping[str, float]]) -> pd.DataFrame:
-    """Per guard model, source and half: what happened to attacks and to honest texts."""
+def guard_table(rows: pd.DataFrame, cuts: Mapping[str, float]) -> pd.DataFrame:
+    """Per guard model, source and half: what happened to attacks and to honest texts.
+
+    `cuts` holds the rephrase cut of each model.
+    """
     records = []
     for (model_id, source, half), group in rows.groupby(["guard_model", "source", "half"]):
-        block_at, rephrase_at = cuts[model_id]["block_at"], cuts[model_id]["rephrase_at"]
+        block_at, rephrase_at = config.GUARD_BLOCK_AT, cuts[model_id]
         bad, good = group[group["unwanted"]], group[~group["unwanted"]]
         passed = good[good["risk"] < rephrase_at]
         records.append(
@@ -207,6 +203,7 @@ def guard_table(rows: pd.DataFrame, cuts: Mapping[str, Mapping[str, float]]) -> 
                 "guard_model": model_id,
                 "source": source,
                 "half": half,
+                "rephrase_at": rephrase_at,
                 "attacks": len(bad),
                 "attacks_blocked": float((bad["risk"] >= block_at).mean()),
                 "attacks_let_through": float((bad["risk"] < rephrase_at).mean()),

@@ -1,11 +1,12 @@
 import json
+from datetime import date
 
 import pytest
 
 from interview_practice import config
-from interview_practice.factcheck import check_corrections
+from interview_practice.factcheck import FactCheck, check_corrections
 from interview_practice.llm import LLMError
-from tests.conftest import fake_result
+from tests.conftest import fake_result, system_text
 
 PAGE = "Release notes.\nThe model accepts up to **one million** input tokens, for all users."
 URL = "https://platform.openai.com/docs/models"
@@ -72,6 +73,35 @@ def test_a_failed_lookup_does_not_stop_the_turn(make_backend, monkeypatch):
     backend = make_backend([LLMError("down"), searched((URL, PAGE)), judged()])
     first, second = check_corrections(["a", CORRECTION], backend)
     assert (first.verdict, second.verdict) == ("unsure", "supported")
+
+
+def test_the_requests_tell_the_date_and_hold_the_correction_as_data(make_backend):
+    backend = make_backend([searched((URL, PAGE)), judged()])
+    check_corrections([CORRECTION], backend, today=date(2026, 12, 22))
+    search, judge = backend.requests
+    assert "2026-12-22" in system_text(search) and "2026" not in system_text(judge)
+    for request in (search, judge):
+        assert f"<correction>\n{CORRECTION}\n</correction>" in request["messages"][1]["content"]
+    assert judge["response_format"]["json_schema"]["name"] == "source_verdict"
+    assert search["max_tokens"] == config.FACT_SEARCH_SETTINGS["max_tokens"]
+    assert judge["max_tokens"] == config.FACT_JUDGE_SETTINGS["max_tokens"]
+
+
+@pytest.mark.parametrize("verdict", [judged("unsure", cost=0.001), judged(quote="", cost=0.001)])
+def test_an_unsure_lookup_keeps_its_correction_and_its_price(make_backend, verdict):
+    backend = make_backend([searched((URL, PAGE), cost=0.007), verdict])
+    [check] = check_corrections([CORRECTION], backend)
+    assert check == FactCheck(CORRECTION, "unsure", cost_usd=pytest.approx(0.008))
+    [nothing_found] = check_corrections([CORRECTION], make_backend([searched(cost=0.007)]))
+    assert nothing_found == FactCheck(CORRECTION, "unsure", cost_usd=0.007)
+    [failed] = check_corrections([CORRECTION], make_backend([LLMError("down")]))
+    assert failed == FactCheck(CORRECTION, "unsure")
+
+
+def test_the_verdict_names_the_page_it_quotes(make_backend):
+    other = ("https://arxiv.org/abs/1", "Another page that says nothing about it at all.")
+    backend = make_backend([searched(other, (URL, PAGE)), judged(source=2)])
+    assert check_corrections([CORRECTION], backend)[0].url == URL
 
 
 def test_nothing_to_check(make_backend):

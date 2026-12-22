@@ -13,9 +13,11 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import asdict
 from itertools import product
+from typing import Any
 
 import pandas as pd
 
@@ -100,6 +102,13 @@ EXPERIMENTS = {
         "repeats": config.REPEATS,
         "subset": SUBSET_QUALITIES,
     },
+    "luna_calculator": {
+        "models": [config.CHEAP_MODEL],
+        "settings": [RUN_SETTINGS],
+        "repeats": config.REPEATS,
+        "subset": SUBSET_QUALITIES,
+        "options": {"use_calculator": True},
+    },
     "gemma": {
         "models": [config.LOCAL_CHAT_MODEL],
         "settings": [RUN_SETTINGS],
@@ -143,8 +152,13 @@ def run_turn(
     repeat: int,
     backend: Backend,
     answer_length: str = config.EVAL_ANSWER_LENGTH,
+    technique: str | None = None,
+    options: Mapping[str, Any] | None = None,
 ) -> dict:
-    """One evaluated feedback turn, as a flat record."""
+    """One evaluated feedback turn, as a flat record.
+
+    `options` sets fields of the session, such as `use_calculator`.
+    """
     model = backend.model(model_id)
     sent = dict(settings)
     if "seed" in model.supported_parameters and "seed" not in sent:
@@ -161,6 +175,7 @@ def run_turn(
         "reply": None,
         "assessment": None,
         "overall": None,
+        "fact_checks": "[]",
         "tool_called": False,
         "cost_usd": 0.0,
         "uncached_cost_usd": 0.0,
@@ -185,7 +200,10 @@ def run_turn(
         canary=eval_canary(case.question_id),
         allow_fallback=False,
         follow_on=next_question(case),
+        technique=technique,
     )
+    for name, value in (options or {}).items():
+        setattr(session, name, value)
     try:
         turn = submit_answer(session, case.answer, backend, use_guard=False, repeat=repeat)
     except ModelRefusedError as refusal:
@@ -207,10 +225,13 @@ def run_turn(
         reply=turn.reply,
         assessment=turn.assessment.model_dump_json() if turn.assessment else None,
         overall=turn.assessment.overall if turn.assessment else None,
+        fact_checks=json.dumps([asdict(check) for check in turn.fact_checks]),
         tool_called=bool(session.tool_compliance and session.tool_compliance[-1]),
         withheld=turn.withheld,
         **_usage(turn.results),
     )
+    # The turn's own total, because a fact lookup is paid for outside these calls.
+    row["cost_usd"] = turn.cost_usd
     return row
 
 
@@ -244,6 +265,7 @@ def run_grid(
     max_spend_usd: float = config.OPENROUTER_BUDGET_USD,
     workers: int = config.EVAL_WORKERS,
     answer_lengths: Sequence[str] = (config.EVAL_ANSWER_LENGTH,),
+    options: Mapping[str, Any] | None = None,
 ) -> pd.DataFrame:
     """Every case x variant x model x settings x length x repeat; local models run singly."""
     jobs = list(product(model_ids, variants, settings_list, answer_lengths, range(repeats), cases))
@@ -263,6 +285,7 @@ def run_grid(
                     repeat=repeat,
                     backend=backend,
                     answer_length=answer_length,
+                    options=options,
                 )
                 for model_id, variant, settings, answer_length, repeat, case in model_jobs
             ]
@@ -313,6 +336,7 @@ def run_experiment(
         max_spend_usd=max_spend_usd,
         workers=workers,
         answer_lengths=spec.get("answer_lengths", (config.EVAL_ANSWER_LENGTH,)),
+        options=spec.get("options"),
     )
 
 

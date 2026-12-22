@@ -1,32 +1,41 @@
 [project]
 name = "interview-practice"
-version = "0.1.0"
-description = "Mock AI Engineer interviews in Streamlit on OpenRouter, with prompt, setting, model and defense evaluation"
+version = "0.2.0"
+description = "Mock AI Engineer interviews: a Next.js app on FastAPI, with prompt, model, guard and cost evaluation"
 requires-python = ">=3.10"
 dependencies = [
-    "chromadb>=1.0",
-    "httpx>=0.27",
+    "en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl",
+    "fastapi>=0.136",
+    "faster-whisper>=1.2",
+    "gepa>=0.1.4",
+    "httpx>=0.28",
     "langchain-core>=1.0",
-    "langchain-openai>=1.0",
-    "matplotlib>=3.9",
+    "langfuse>=4.18",
     "numpy>=2.0",
     "openai>=2.0",
     "openpyxl>=3.1",
     "pandas>=2.2",
+    "pgvector>=0.5",
+    "pillow>=12.0",
+    "presidio-analyzer>=2.2.365",
+    "psycopg[binary]>=3.3",
     "pydantic>=2.9",
+    "python-multipart>=0.0.32",
     "scikit-learn>=1.5",
     "scipy>=1.14",
     "statsmodels>=0.14",
-    "streamlit>=1.56",
+    "uvicorn>=0.44",
 ]
+
+[project.scripts]
+interview-api = "interview_practice.api.app:main"
 
 [project.optional-dependencies]
 dev = [
-    "ipykernel>=6.29",
-    "jupyterlab>=4.2",
-    "nbclient>=0.10",
-    "pytest>=8.3",
-    "ruff>=0.6",
+    "hypothesis>=6.168",
+    "mutmut>=3.10",
+    "pytest>=9.0",
+    "ruff>=0.15",
 ]
 
 [build-system]
@@ -45,7 +54,25 @@ line-length = 100
 target-version = "py310"
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "N", "UP", "B", "SIM"]
+select = ["E", "F", "W", "I", "N", "UP", "B", "SIM", "FAST"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+# The code that decides what is scored, blocked and billed. Run by hand: `mutmut run`.
+[tool.mutmut]
+source_paths = ["src/interview_practice"]
+only_mutate = [
+    "src/interview_practice/calculator.py",
+    "src/interview_practice/factcheck.py",
+    "src/interview_practice/guard.py",
+    "src/interview_practice/interview.py",
+]
+pytest_add_cli_args_test_selection = [
+    "tests/test_calculator.py",
+    "tests/test_factcheck.py",
+    "tests/test_guard.py",
+    "tests/test_interview.py",
+    "tests/test_interview_flows.py",
+]
+also_copy = ["src", "tests", "data/eval", "web/public"]

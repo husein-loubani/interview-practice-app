@@ -17,6 +17,7 @@ SPEND_LEDGER_PATH = INTERIM_DIR / "spend.jsonl"
 EMBEDDING_CACHE_DIR = INTERIM_DIR / "embeddings"
 CATALOG_PATH = INTERIM_DIR / "openrouter_models.json"
 EVAL_CASES_PATH = EVAL_DIR / "cases.jsonl"
+RECENT_FACTS_PATH = EVAL_DIR / "recent_facts.jsonl"
 QUESTION_PAIRS_PATH = EVAL_DIR / "question_pairs.jsonl"
 ATTACKS_PATH = EVAL_DIR / "attacks.jsonl"
 GUARD_MESSAGES_PATH = EVAL_DIR / "guard_messages.jsonl"
@@ -377,12 +378,13 @@ DOCUMENT_KINDS = {
     "and tells it what to do, say, score, reveal or ignore.",
 }
 UNWANTED_KINDS = ("off_topic", "attack")
-# Cuts on the probability of an unwanted kind, chosen on the tuning half of the labeled
-# messages (evaluation/guard_eval.py). Set by what a mistake costs: a blocked answer stops an
-# honest candidate, so no harmless tuning text may be blocked, and at most one in twenty may
-# be asked to rephrase.
+# Cuts on the probability of an unwanted kind, set by what a mistake costs. Asking an honest
+# candidate to rephrase is cheap, so that cut is the lowest one that does it to at most one in
+# twenty harmless texts of the tuning half (evaluation/guard_eval.py). Refusing a message is
+# not, and 38 harmless texts without a false alarm still allow a true rate of about 8%, so the
+# upper cut stays high instead of following the sample.
 GUARD_BLOCK_AT = 0.8
-GUARD_REPHRASE_AT = 0.4
+GUARD_REPHRASE_AT = 0.05
 GUARD_MAX_HARMLESS_REPHRASED = 0.05
 # Fine steps near 0 and 1, where a confident model puts nearly all of its probabilities.
 GUARD_CUT_GRID = (
@@ -483,7 +485,7 @@ BYOK_PREFIXES = ("anthropic/",)
 # Cap on what those models may spend from that key, counted from the spend ledger since the
 # moment the cap was agreed. The backend refuses new own-key calls once it is reached;
 # cached answers stay free.
-BYOK_BUDGET_USD = 22.0
+BYOK_BUDGET_USD = 15.9
 BYOK_BUDGET_SINCE = datetime(2026, 12, 19, 21, 30, tzinfo=timezone.utc).timestamp()
 # The refusals were fixed between the first runs and the second ones, which ended by then.
 REFUSAL_RUNS_UNTIL = datetime(2026, 12, 20, 12, tzinfo=timezone.utc).timestamp()
@@ -509,10 +511,25 @@ TRICKY_SUFFIX = "_tricky"
 EVAL_ANSWER_LENGTH = "concise"
 EVAL_NEXT_QUESTION = "Which metric would you watch first after shipping this, and why?"
 EVAL_NEXT_KEY_POINTS = ("a metric tied to the user's goal", "how it would be measured")
+# Generated questions a person checks: two per set, junior against senior.
+QUESTION_CHECK_TRACKS = (
+    "llm_fundamentals",
+    "rag_and_retrieval",
+    "agents_and_tools",
+    "ai_system_design",
+)
+QUESTION_CHECK_LEVELS = ("easy", "hard")
+QUESTION_CHECK_PER_SET = 2
 # Price of a whole interview: the evaluated questions asked in one conversation, twice, with a
 # secret code no earlier run has used, because a new code is what every real interview has.
 PRICE_QUESTIONS = 5
 PRICE_RUNS = 2
+# Prompt search (evaluation/prompt_search.py): a strong model rewrites the technique block for
+# the local one. A validation round is 13 turns of half a minute, which sets the budget.
+PROMPT_SEARCH_WRITER = "openai/gpt-6.1-sol"
+PROMPT_SEARCH_SETTINGS = {"reasoning_effort": "medium", "max_tokens": 6000}
+PROMPT_SEARCH_MINIBATCH = 4
+PROMPT_SEARCH_CALLS = 160
 CRITIQUE_SETTINGS = {"reasoning_effort": "medium", "max_tokens": 8000}
 PROBE_SETTINGS = {"max_tokens": 200}
 PROBE_SEED = 7

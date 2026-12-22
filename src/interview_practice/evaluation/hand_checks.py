@@ -13,12 +13,16 @@ import json
 import os
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
+from itertools import product
 from pathlib import Path
 
 import pandas as pd
 
 from interview_practice import config
 from interview_practice.evaluation.cases import EvalCase
+from interview_practice.interview import create_session, prepare_questions
+from interview_practice.llm import Backend
+from interview_practice.prompting import InterviewContext
 
 
 @dataclass(frozen=True)
@@ -113,6 +117,28 @@ def strong_answer_rows(cases: Sequence[EvalCase]) -> pd.DataFrame:
             if case.quality == "strong"
         ]
     )
+
+
+def question_rows(backend: Backend) -> pd.DataFrame:
+    """Questions as the app writes them, for a junior and a senior in each sampled track."""
+    rows = []
+    for track, level in product(config.QUESTION_CHECK_TRACKS, config.QUESTION_CHECK_LEVELS):
+        context = InterviewContext(track, level, "neutral", "concise", config.DEFAULT_QUESTIONS)
+        session = create_session(
+            context, model_id=config.DEFAULT_MODEL, settings=dict(config.INTERVIEW_SETTINGS)
+        )
+        prepare_questions(session, backend, None, use_guard=False)
+        # The first ones are what a candidate meets most often.
+        rows += [
+            {
+                "track": track,
+                "asked_level": level,
+                "question": question.question,
+                "key_points": json.dumps(question.key_points, ensure_ascii=False),
+            }
+            for question in session.questions[: config.QUESTION_CHECK_PER_SET]
+        ]
+    return pd.DataFrame(rows)
 
 
 def read_sheet(sheet: Sheet) -> pd.DataFrame:

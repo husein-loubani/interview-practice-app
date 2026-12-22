@@ -91,14 +91,17 @@ def _judge_messages(correction: str, sources: Sequence[Source]) -> list[dict]:
     ]
 
 
-def check_correction(correction: str, backend: Backend) -> FactCheck:
+def check_correction(correction: str, backend: Backend, *, today: date | None = None) -> FactCheck:
     """Search for one correction and decide from the pages found."""
-    today = date.today().isoformat()
+    today = today or date.today()
     search = send(
         backend,
         config.FACT_CHECK_MODEL,
         [
-            {"role": "system", "content": f"{load_prompt('fact_search')}\nToday is {today}."},
+            {
+                "role": "system",
+                "content": f"{load_prompt('fact_search')}\nToday is {today.isoformat()}.",
+            },
             {"role": "user", "content": wrap_untrusted("correction", correction)},
         ],
         config.FACT_SEARCH_SETTINGS,
@@ -127,12 +130,14 @@ def check_correction(correction: str, backend: Backend) -> FactCheck:
     )
 
 
-def check_corrections(corrections: Sequence[str], backend: Backend) -> list[FactCheck]:
+def check_corrections(
+    corrections: Sequence[str], backend: Backend, *, today: date | None = None
+) -> list[FactCheck]:
     """All corrections of one answer, in order. A lookup that fails leaves its one unsure."""
 
     def check(correction: str) -> FactCheck:
         try:
-            return check_correction(correction, backend)
+            return check_correction(correction, backend, today=today)
         except (LLMError, StructuredOutputError):
             return FactCheck(correction, "unsure")
 

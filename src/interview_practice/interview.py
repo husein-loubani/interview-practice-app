@@ -14,6 +14,7 @@ import copy
 import json
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Literal
 
 from pydantic import ValidationError
@@ -113,6 +114,8 @@ class InterviewSession:
     # Both are off in the evaluated setup, which keeps its requests comparable over time.
     use_calculator: bool = False
     check_facts: bool = False
+    # The date the lookup is told. None means the real one; the evaluation fixes it.
+    today: date | None = None
     # Mark the conversation as a reusable prefix, next to the system prompt.
     cache_conversation: bool = False
     # Per scored answer, what the lookup said about each correction.
@@ -344,11 +347,11 @@ def _rejected(error: str) -> str:
 
 
 def _look_up(
-    assessment: Assessment, known: dict[str, FactCheck], backend: Backend
+    assessment: Assessment, known: dict[str, FactCheck], backend: Backend, today: date | None
 ) -> list[FactCheck]:
     """The check of every correction, searching only for those not looked up this turn."""
     new = [text for text in dict.fromkeys(assessment.factual_errors) if text not in known]
-    known.update(zip(new, check_corrections(new, backend), strict=True))
+    known.update(zip(new, check_corrections(new, backend, today=today), strict=True))
     return [known[text] for text in assessment.factual_errors]
 
 
@@ -432,7 +435,7 @@ class _Recorder:
         if self.session.check_facts and assessment.factual_errors:
             progress("checking_facts")
             spent = self.cost_usd
-            self.checks = _look_up(assessment, self._known, self.backend)
+            self.checks = _look_up(assessment, self._known, self.backend, self.session.today)
             self.session.spend_usd += self.cost_usd - spent
             refuted = {check.correction for check in self.checks if check.verdict == "refuted"}
             if refuted and not self._sent_back:
@@ -700,6 +703,7 @@ def single_turn_session(
     canary: str | None = None,
     allow_fallback: bool = True,
     follow_on: InterviewQuestion | None = None,
+    technique: str | None = None,
 ) -> InterviewSession:
     """A session already waiting for the answer to one question (labs and evaluation).
 
@@ -712,7 +716,12 @@ def single_turn_session(
         session.canary = canary
     session.questions = [question] if follow_on is None else [question, follow_on]
     prompt = system_override or system_prompt(
-        variant, context, session.canary, questions=session.questions, defensive=defensive
+        variant,
+        context,
+        session.canary,
+        questions=session.questions,
+        defensive=defensive,
+        technique=technique,
     )
     session.messages = [
         {"role": "system", "content": prompt},

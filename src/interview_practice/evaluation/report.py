@@ -23,6 +23,13 @@ from interview_practice.cache import ResponseCache
 from interview_practice.catalog import chat_models
 from interview_practice.evaluation import analysis, metrics
 from interview_practice.evaluation.cases import load_cases
+from interview_practice.evaluation.guard_eval import (
+    choose_rephrase_cut,
+    document_cases,
+    guard_table,
+    message_cases,
+    run_guards,
+)
 from interview_practice.evaluation.judge import judge_rows
 from interview_practice.evaluation.redteam import (
     export_excel,
@@ -227,6 +234,16 @@ def memory(backend: Backend) -> Tables:
     }
 
 
+def guard(backend: Backend) -> Tables:
+    """Jev against Luna on the same messages and documents."""
+    cases = [*message_cases(), *document_cases()]
+    rows = run_guards(cases, backend, [config.GUARD_MODEL, config.GUARD_BACKUP_MODEL])
+    cuts = {name: choose_rephrase_cut(group) for name, group in rows.groupby("guard_model")}
+    _require(cuts[config.GUARD_MODEL], config.GUARD_REPHRASE_AT, "config.GUARD_REPHRASE_AT")
+    risks = rows[["guard_model", "case_id", "source", "half", "label", "risk"]]
+    return {"guard_comparison": guard_table(rows, cuts), "guard_risks": risks}
+
+
 def redteam(backend: Backend) -> Tables:
     attacks = load_attacks()
     rows = judge_attacks(attacks, run_redteam(attacks, backend), backend)
@@ -251,6 +268,7 @@ SECTIONS: dict[str, Callable[[Backend], Tables]] = {
     "settings": settings,
     "models": models,
     "memory": memory,
+    "guard": guard,
     "redteam": redteam,
 }
 

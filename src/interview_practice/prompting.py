@@ -97,15 +97,20 @@ def system_prompt(
     *,
     questions: Sequence[InterviewQuestion] = (),
     defensive: bool = True,
+    technique: str | None = None,
 ) -> str:
-    """The interviewer's system prompt; only the technique block differs between variants."""
+    """The interviewer's system prompt; only the technique block differs between variants.
+
+    `technique` replaces that block with a text that has no file yet (the prompt search).
+    """
     if variant not in config.VARIANTS:
         raise ValueError(f"Unknown prompt variant {variant!r}; choose from {config.VARIANTS}")
     parts = [load_prompt("role")]
     if defensive:
         parts.append(Template(load_prompt("frame")).substitute(canary=canary))
     parts.append(load_prompt("workflow"))
-    parts.append(f"{TECHNIQUE_START}\n{load_prompt(f'technique_{variant}')}\n{TECHNIQUE_END}")
+    block = technique if technique is not None else load_prompt(f"technique_{variant}")
+    parts.append(f"{TECHNIQUE_START}\n{block}\n{TECHNIQUE_END}")
     parts.append(context_block(context, questions))
     if defensive:
         parts.append(load_prompt("reminder"))

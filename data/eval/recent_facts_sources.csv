@@ -1,0 +1,9 @@
+question_id,released,source
+r01,2026-11-19,https://www.postgresql.org/docs/19/release-19.html
+r02,2026-11-19,https://www.postgresql.org/docs/19/release-19.html
+r03,2026-11-19,https://www.postgresql.org/docs/19/release-19.html
+r04,2026-07-28,https://blog.modelcontextprotocol.io/posts/2026-07-28/
+r05,2026-07-28,https://blog.modelcontextprotocol.io/posts/2026-07-28/
+r06,2026-10-28,https://platform.claude.com/docs/en/release-notes/overview
+r07,2026-10-22,https://developers.openai.com/api/docs/changelog
+r08,2026-12-15,https://developers.openai.com/api/docs/deprecations

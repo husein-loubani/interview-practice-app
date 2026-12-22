@@ -95,3 +95,22 @@ def test_one_hostile_part_blocks_the_document(make_backend):
     hostile = decision_result("attack", kinds=config.DOCUMENT_KINDS, cost=0.001)
     decision = check_document(text, make_backend(decisions=[clean, hostile]))
     assert decision.action == "block" and decision.cost_usd == pytest.approx(0.002)
+
+
+def test_both_guards_get_the_text_the_task_and_the_kinds(make_backend):
+    verdict = json.dumps({"kind": "document", "reason": "a job ad"})
+    decisions = [decision_result("document", kinds=config.DOCUMENT_KINDS), LLMError("down")]
+    backend = make_backend([fake_result(verdict, cost=0.0002)], decisions=decisions)
+    check_document("We build RAG systems.", backend)
+    decision = check_document("We build RAG systems.", backend)
+    asked = backend.decision_requests[0]["questions"]["kind"]
+    assert backend.decision_requests[0]["state"] == "We build RAG systems."
+    assert asked["type"] == "choice" and asked["instructions"] == config.DOCUMENT_QUESTION
+    [request] = backend.requests
+    assert request["messages"][1] == {"role": "user", "content": "We build RAG systems."}
+    assert config.DOCUMENT_QUESTION in system_text(request)
+    assert request["max_tokens"] == config.GUARD_SETTINGS["max_tokens"]
+    assert request["response_format"]["json_schema"]["name"] == "message_kind"
+    assert (decision.kind, decision.model_id) == ("document", config.GUARD_BACKUP_MODEL)
+    assert decision.probabilities == {"document": 1.0, "attack": 0.0}
+    assert decision.cost_usd == 0.0002
