@@ -8,6 +8,7 @@ const MODELS: Record<string, string> = {
   "anthropic/claude-sonnet-5.5": "Claude Sonnet 5.5",
   "openai/gpt-6.1-sol": "GPT-6.1 Sol",
   "openai/gpt-6-luna": "GPT-6 Luna",
+  "typesafe/jev-1.14": "Jev 1.14",
   "gemma4:latest": "Gemma 4 8B, local",
 };
 export const modelName = (id: string): string => MODELS[id] ?? id;
@@ -17,7 +18,7 @@ export const percent = (share: number): string =>
 export const dollars = (cost: number): string => {
   if (Number.isNaN(cost)) return "n/a";
   if (cost === 0) return "free";
-  return `$${cost.toFixed(cost < 0.001 ? 5 : cost < 0.1 ? 4 : 2)}`;
+  return `$${cost.toFixed(cost < 0.001 ? 5 : cost < 0.01 ? 4 : cost < 1 ? 3 : 2)}`;
 };
 
 /** "A", "A and B", "A, B and C". */

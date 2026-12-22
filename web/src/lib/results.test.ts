@@ -3,10 +3,11 @@ import { best, dollars, list, num, percent } from "./results";
 
 test("numbers read well at every size", () => {
   expect([1, 0.9467, 0, NaN].map(percent)).toEqual(["100%", "94.7%", "0%", "n/a"]);
-  expect([0, 0.00023, 0.0094, 1.5, NaN].map(dollars)).toEqual([
+  expect([0, 0.00023, 0.0094, 0.0913, 1.5, NaN].map(dollars)).toEqual([
     "free",
     "$0.00023",
     "$0.0094",
+    "$0.091",
     "$1.50",
     "n/a",
   ]);
