@@ -49,6 +49,10 @@ include = ["interview_practice*"]
 [tool.setuptools.package-data]
 interview_practice = ["prompts/*.md"]
 
+[tool.uv]
+# Newer versions of onnxruntime (needed by faster-whisper) have no build for Python 3.10.
+constraint-dependencies = ["onnxruntime<1.24; python_version < '3.11'"]
+
 [tool.ruff]
 line-length = 100
 target-version = "py310"
