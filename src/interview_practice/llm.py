@@ -128,6 +128,7 @@ def build_request(
     response_format: dict | None = None,
     modalities: list[str] | None = None,
     fallbacks: bool = True,
+    cache_conversation: bool = False,
 ) -> tuple[dict, list[str]]:
     """The request body and the names of the settings dropped as unsupported."""
     body: dict[str, Any] = {"model": model.id, "messages": [dict(item) for item in messages]}
@@ -150,7 +151,9 @@ def build_request(
     if modalities is not None:
         body["modalities"] = modalities
     if model.id.startswith(config.CACHE_CONTROL_PREFIXES):
-        body["messages"] = _with_cache_breakpoint(body["messages"])
+        body["messages"] = _with_cache_breakpoints(
+            body["messages"], conversation=cache_conversation
+        )
     if model.provider == "openrouter":
         body["provider"] = dict(config.PROVIDER_PREFERENCES)
         backups = config.FALLBACK_MODELS.get(model.id) if fallbacks else None
@@ -159,19 +162,25 @@ def build_request(
     return body, dropped
 
 
-def _with_cache_breakpoint(messages: list[dict]) -> list[dict]:
-    """Mark the system prompt as the end of the cacheable prefix (tools come before it)."""
+def _with_cache_breakpoints(messages: list[dict], *, conversation: bool) -> list[dict]:
+    """Mark where a reusable prefix ends: after the system prompt (tools come before it) and,
+    for a conversation that goes on, after the last user message.
+
+    The second mark is read back by the calls of the same turn and by the next turn.
+    """
+    marks = {next((i for i, item in enumerate(messages) if item["role"] == "system"), None)}
+    if conversation:
+        users = [i for i, item in enumerate(messages) if item["role"] == "user"]
+        marks.add(users[-1] if users else None)
     marked = []
-    placed = False
-    for message in messages:
-        if not placed and message["role"] == "system" and isinstance(message["content"], str):
+    for index, message in enumerate(messages):
+        if index in marks and isinstance(message["content"], str):
             block = {
                 "type": "text",
                 "text": message["content"],
                 "cache_control": dict(config.CACHE_CONTROL),
             }
             message = {**message, "content": [block]}
-            placed = True
         marked.append(message)
     return marked
 
@@ -551,6 +560,7 @@ def send(
     settings: Mapping[str, Any] | None = None,
     *,
     allow_fallback: bool = True,
+    cache_conversation: bool = False,
     repeat: int = 0,
     tools: list[dict] | None = None,
     tool_choice: str | dict | None = None,
@@ -569,6 +579,7 @@ def send(
         tool_choice=tool_choice,
         response_format=response_format,
         fallbacks=allow_fallback,
+        cache_conversation=cache_conversation,
     )
     result = backend.complete(body, repeat=repeat)
     result.served_by = result.served_by or model_id
@@ -584,6 +595,7 @@ def send(
             without_reasoning(messages),
             settings,
             allow_fallback=False,
+            cache_conversation=cache_conversation,
             repeat=repeat,
             tools=tools,
             tool_choice=tool_choice,

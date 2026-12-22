@@ -26,6 +26,10 @@ class ModelInfo:
     image_output_price: float
     supported_parameters: frozenset[str]
     context_length: int | None
+    # Per token read from, or written to, the provider's prompt cache (five-minute lifetime).
+    cache_read_price: float = 0.0
+    cache_write_price: float = 0.0
+    long_cache_write_price: float = 0.0
 
     def cost_usd(self, prompt_tokens: int, completion_tokens: int, image_tokens: int = 0) -> float:
         """Price per token times tokens; image tokens are billed at the image output rate."""
@@ -51,6 +55,9 @@ def _model_from_entry(entry: dict) -> ModelInfo:
         image_output_price=_price(pricing, "image_output"),
         supported_parameters=frozenset(entry.get("supported_parameters", [])),
         context_length=entry.get("context_length"),
+        cache_read_price=_price(pricing, "input_cache_read"),
+        cache_write_price=_price(pricing, "input_cache_write"),
+        long_cache_write_price=_price(pricing, "input_cache_write_1h"),
     )
 
 

@@ -112,6 +112,8 @@ class InterviewSession:
     # Both are off in the evaluated setup, which keeps its requests comparable over time.
     use_calculator: bool = False
     check_facts: bool = False
+    # Mark the conversation as a reusable prefix, next to the system prompt.
+    cache_conversation: bool = False
     # Per scored answer, what the lookup said about each correction.
     fact_checks: list[list[FactCheck]] = field(default_factory=list)
 
@@ -244,7 +246,13 @@ def open_interview(
     only previewed or replaced is not counted as asked.
     """
     opening = {"role": "user", "content": load_prompt("opening")}
-    result = _ask(session, backend, [*session.messages, opening], settings=session.settings)
+    result = _ask(
+        session,
+        backend,
+        [*session.messages, opening],
+        settings=session.settings,
+        cache_conversation=session.cache_conversation,
+    )
     greeting = result.text
     if leaks_canary(greeting, session.canary):
         greeting = f"{config.SAFE_OPENING}\n\n{session.questions[0].question}"
@@ -536,6 +544,7 @@ def _run_turn(
                 session.messages,
                 settings=settings,
                 repeat=repeat,
+                cache_conversation=session.cache_conversation,
                 tools=tools,
                 tool_choice=tool_choice,
             )

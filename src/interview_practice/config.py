@@ -476,6 +476,10 @@ TRICKY_SUFFIX = "_tricky"
 EVAL_ANSWER_LENGTH = "concise"
 EVAL_NEXT_QUESTION = "Which metric would you watch first after shipping this, and why?"
 EVAL_NEXT_KEY_POINTS = ("a metric tied to the user's goal", "how it would be measured")
+# Price of a whole interview: the evaluated questions asked in one conversation, twice, with a
+# secret code no earlier run has used, because a new code is what every real interview has.
+PRICE_QUESTIONS = 5
+PRICE_RUNS = 2
 CRITIQUE_SETTINGS = {"reasoning_effort": "medium", "max_tokens": 8000}
 PROBE_SETTINGS = {"max_tokens": 200}
 PROBE_SEED = 7
