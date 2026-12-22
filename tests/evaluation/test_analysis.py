@@ -27,6 +27,7 @@ from interview_practice.evaluation.analysis import (
     temperature_table,
     truncation_table,
     turn_keys,
+    wrong_numbers_table,
 )
 
 
@@ -149,6 +150,21 @@ def test_case_kind_from_the_case_id():
         "subtle",
         "slip",
         "tricky",
+    ]
+
+
+def test_wrong_numbers_are_counted_per_answer_with_the_calculations_made():
+    rows = pd.DataFrame(
+        [
+            {"arm": "with", "case_id": "q01_slip", "caught": True, "calls": 3},
+            {"arm": "with", "case_id": "q01_slip", "caught": False, "calls": 2},
+            {"arm": "without", "case_id": "q01_slip", "caught": False, "calls": 2},
+            {"arm": "with", "case_id": "q01_strong", "caught": None, "calls": 4},
+        ]
+    )
+    assert wrong_numbers_table(rows).to_dict("records") == [
+        {"arm": "with", "case_id": "q01_slip", "caught": 1, "calculated": 1, "repeats": 2},
+        {"arm": "without", "case_id": "q01_slip", "caught": 0, "calculated": 0, "repeats": 1},
     ]
 
 

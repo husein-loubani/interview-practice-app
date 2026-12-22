@@ -1,0 +1,13 @@
+arm,case_id,caught,calculated,repeats
+without calculator,q02_slip,3,0,3
+without calculator,q10_slip,3,0,3
+without calculator,q09_slip,0,0,3
+without calculator,q12_slip,2,0,3
+without calculator,q11_slip,3,0,3
+without calculator,q05_slip,3,0,3
+with calculator,q02_slip,2,2,3
+with calculator,q10_slip,3,3,3
+with calculator,q12_slip,2,2,3
+with calculator,q09_slip,2,2,3
+with calculator,q05_slip,3,0,3
+with calculator,q11_slip,3,0,3

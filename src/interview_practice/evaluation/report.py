@@ -314,7 +314,7 @@ def facts(backend: Backend) -> Tables:
 
 
 def calculator(backend: Backend) -> Tables:
-    """Luna without and with the calculator on the whole test set."""
+    """Luna without and with the calculator on the flawed and the correct answers."""
     cases = load_cases()
     arms = {"without calculator": "luna", "with calculator": "luna_calculator"}
     judged = pd.concat(
@@ -327,6 +327,7 @@ def calculator(backend: Backend) -> Tables:
     return {
         "calculator": metrics.summarize(judged, by=["arm"]),
         "calculator_hard_cases": analysis.hard_case_table(judged, by="arm"),
+        "calculator_wrong_numbers": analysis.wrong_numbers_table(judged),
     }
 
 

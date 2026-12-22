@@ -158,6 +158,7 @@ export const SAFEGUARDS: Finding[] = [
           <p>
             The whole conversation is sent again with every answer, so later answers cost more.
             Marking it as reusable lets the provider charge a twentieth for the part it has seen.
+            Looking up corrections comes on top.
           </p>
           <div className="pair">
             {arms.map((arm) => {
@@ -201,51 +202,56 @@ export const SAFEGUARDS: Finding[] = [
   {
     id: "calculator",
     topic: "Calculator",
-    tables: ["calculator", "calculator_hard_cases"],
+    tables: ["calculator", "calculator_hard_cases", "calculator_wrong_numbers"],
     claim: ([, kinds = []]) => {
       const [without, withIt] = kinds;
       return `With a calculator, GPT-6 Luna catches ${percent(num(withIt, "catch_slip"))} of the wrong numbers instead of ${percent(num(without, "catch_slip"))}`;
     },
-    body: ([arms = [], kinds = []]) => (
-      <>
-        <p>
-          The cheap model&apos;s misses were almost all calculations: a number in the answer that
-          does not follow from the others. The calculator takes plain arithmetic only.
-        </p>
-        <DataTable
-          caption="GPT-6 Luna on all 56 answers, three repeats"
-          rows={arms}
-          columns={[
-            {
-              name: "Setup",
-              value: (row) => (text(row, "arm").startsWith("with ") ? "With" : "Without"),
-            },
-            {
-              name: "All errors caught",
-              value: (row) => percent(num(row, "catch_rate")),
-              figure: true,
-            },
-            {
-              name: "Wrong numbers caught",
-              value: (row) =>
-                percent(
-                  num(
-                    kinds.find((kind) => text(kind, "arm") === text(row, "arm")),
-                    "catch_slip",
+    body: ([arms = [], kinds = [], numbers = []]) => {
+      const used = numbers.filter((row) => text(row, "arm").startsWith("with "));
+      const total = (column: string) => used.reduce((sum, row) => sum + num(row, column), 0);
+      return (
+        <>
+          <p>
+            The cheap model misses calculations: a number in the answer that does not follow from
+            the others. The calculator only helps when the model decides to use it, and it did so in{" "}
+            {total("calculated")} of {total("repeats")} answers with a wrong number.
+          </p>
+          <DataTable
+            caption="GPT-6 Luna on the 40 answers that are flawed or fully correct, three repeats"
+            rows={arms}
+            columns={[
+              {
+                name: "Setup",
+                value: (row) => (text(row, "arm").startsWith("with ") ? "With" : "Without"),
+              },
+              {
+                name: "All errors caught",
+                value: (row) => percent(num(row, "catch_rate")),
+                figure: true,
+              },
+              {
+                name: "Wrong numbers caught",
+                value: (row) =>
+                  percent(
+                    num(
+                      kinds.find((kind) => text(kind, "arm") === text(row, "arm")),
+                      "catch_slip",
+                    ),
                   ),
-                ),
-              figure: true,
-            },
-            {
-              name: "False alarms",
-              value: (row) => percent(num(row, "false_alarm_rate")),
-              figure: true,
-            },
-            { name: "Cost", value: (row) => dollars(num(row, "cost_per_turn")), figure: true },
-          ]}
-        />
-      </>
-    ),
+                figure: true,
+              },
+              {
+                name: "False alarms",
+                value: (row) => percent(num(row, "false_alarm_rate")),
+                figure: true,
+              },
+              { name: "Cost", value: (row) => dollars(num(row, "cost_per_turn")), figure: true },
+            ]}
+          />
+        </>
+      );
+    },
   },
   {
     id: "prompt-search",

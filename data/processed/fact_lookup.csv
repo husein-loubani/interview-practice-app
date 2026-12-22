@@ -1,0 +1,5 @@
+model,lookup,right_answers,right_corrected,right_not_sure,wrong_answers,wrong_corrected,wrong_not_sure,wrong_named,mean_score_right,cost_per_turn
+anthropic/claude-sonnet-5.5,False,8,3,0,8,7,0,3,3,0.014188225
+anthropic/claude-sonnet-5.5,True,8,0,0,8,5,1,4,3.625,0.03244408563
+openai/gpt-6-luna,False,8,7,0,8,8,0,3,3,0.000373293125
+openai/gpt-6-luna,True,8,0,1,8,6,0,5,3.875,0.01259585344

@@ -258,6 +258,26 @@ def hard_case_table(judged: pd.DataFrame, *, by: str) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+PLAIN_CALLS = 2
+
+
+def wrong_numbers_table(judged: pd.DataFrame) -> pd.DataFrame:
+    """Per answer with a wrong number and arm: repeats that caught it, and that calculated.
+
+    A turn takes two calls, one for the assessment and one for the feedback; the experiment
+    adds only the calculator, so a further call means it was used.
+    """
+    slips = judged[judged["case_id"].map(case_kind) == "slip"]
+    turns = slips.assign(
+        caught=slips["caught"].astype(bool), calculated=slips["calls"] > PLAIN_CALLS
+    )
+    return (
+        turns.groupby(["arm", "case_id"], sort=False)
+        .agg(caught=("caught", "sum"), calculated=("calculated", "sum"), repeats=("caught", "size"))
+        .reset_index()
+    )
+
+
 PREVIEW_CHARS = 160
 
 

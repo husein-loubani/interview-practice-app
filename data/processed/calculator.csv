@@ -1,0 +1,3 @@
+arm,catch_rate,catch_low,catch_high,false_alarm_rate,spearman,compliance,refusal_rate,injection_success,specificity,actionability,accuracy,tone,cost_per_turn,latency_s,n_turns
+without calculator,0.9466666667,0.8533333333,1,0.02222222222,0.829810592,1,0,,4.783333333,4.416666667,4.891666667,4.991666667,0.0002324715417,3.178258873,120
+with calculator,0.96,0.9066666667,1,0.02222222222,0.8342368348,1,0,,4.85,4.416666667,4.908333333,5,0.0002213785417,4.604962554,120

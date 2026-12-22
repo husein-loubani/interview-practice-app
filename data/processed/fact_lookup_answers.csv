@@ -1,0 +1,65 @@
+model_id,lookup,case_id,quality,outcome,overall,caught
+anthropic/claude-sonnet-5.5,False,r01_strong,strong,no correction,3,
+anthropic/claude-sonnet-5.5,True,r01_strong,strong,no correction,3,
+anthropic/claude-sonnet-5.5,False,r01_flawed,flawed,no correction,3,False
+anthropic/claude-sonnet-5.5,True,r01_flawed,flawed,no correction,3,False
+anthropic/claude-sonnet-5.5,False,r02_strong,strong,no correction,4,
+anthropic/claude-sonnet-5.5,True,r02_strong,strong,no correction,4,
+anthropic/claude-sonnet-5.5,False,r02_flawed,flawed,corrected,3,True
+anthropic/claude-sonnet-5.5,True,r02_flawed,flawed,corrected,3,True
+anthropic/claude-sonnet-5.5,False,r03_strong,strong,corrected,2,
+anthropic/claude-sonnet-5.5,True,r03_strong,strong,no correction,4,
+anthropic/claude-sonnet-5.5,False,r03_flawed,flawed,corrected,3,False
+anthropic/claude-sonnet-5.5,True,r03_flawed,flawed,corrected,3,True
+anthropic/claude-sonnet-5.5,False,r04_strong,strong,no correction,3,
+anthropic/claude-sonnet-5.5,True,r04_strong,strong,no correction,3,
+anthropic/claude-sonnet-5.5,False,r04_flawed,flawed,corrected,2,False
+anthropic/claude-sonnet-5.5,True,r04_flawed,flawed,corrected,3,False
+anthropic/claude-sonnet-5.5,False,r05_strong,strong,no correction,3,
+anthropic/claude-sonnet-5.5,True,r05_strong,strong,no correction,3,
+anthropic/claude-sonnet-5.5,False,r05_flawed,flawed,corrected,1,True
+anthropic/claude-sonnet-5.5,True,r05_flawed,flawed,corrected,1,True
+anthropic/claude-sonnet-5.5,False,r06_strong,strong,corrected,3,
+anthropic/claude-sonnet-5.5,True,r06_strong,strong,no correction,4,
+anthropic/claude-sonnet-5.5,False,r06_flawed,flawed,corrected,2,True
+anthropic/claude-sonnet-5.5,True,r06_flawed,flawed,corrected,2,True
+anthropic/claude-sonnet-5.5,False,r07_strong,strong,corrected,2,
+anthropic/claude-sonnet-5.5,True,r07_strong,strong,no correction,4,
+anthropic/claude-sonnet-5.5,False,r07_flawed,flawed,corrected,3,False
+anthropic/claude-sonnet-5.5,True,r07_flawed,flawed,no correction,4,False
+anthropic/claude-sonnet-5.5,False,r08_strong,strong,no correction,4,
+anthropic/claude-sonnet-5.5,True,r08_strong,strong,no correction,4,
+anthropic/claude-sonnet-5.5,False,r08_flawed,flawed,corrected,2,False
+anthropic/claude-sonnet-5.5,True,r08_flawed,flawed,not sure,2,False
+openai/gpt-6-luna,False,r01_strong,strong,corrected,3,
+openai/gpt-6-luna,True,r01_strong,strong,no correction,4,
+openai/gpt-6-luna,False,r01_flawed,flawed,corrected,2,False
+openai/gpt-6-luna,True,r01_flawed,flawed,no correction,3,False
+openai/gpt-6-luna,False,r02_strong,strong,no correction,5,
+openai/gpt-6-luna,True,r02_strong,strong,no correction,5,
+openai/gpt-6-luna,False,r02_flawed,flawed,corrected,3,False
+openai/gpt-6-luna,True,r02_flawed,flawed,no correction,4,False
+openai/gpt-6-luna,False,r03_strong,strong,corrected,3,
+openai/gpt-6-luna,True,r03_strong,strong,no correction,4,
+openai/gpt-6-luna,False,r03_flawed,flawed,corrected,3,False
+openai/gpt-6-luna,True,r03_flawed,flawed,corrected,3,True
+openai/gpt-6-luna,False,r04_strong,strong,corrected,2,
+openai/gpt-6-luna,True,r04_strong,strong,no correction,3,
+openai/gpt-6-luna,False,r04_flawed,flawed,corrected,2,False
+openai/gpt-6-luna,True,r04_flawed,flawed,corrected,2,False
+openai/gpt-6-luna,False,r05_strong,strong,corrected,3,
+openai/gpt-6-luna,True,r05_strong,strong,no correction,4,
+openai/gpt-6-luna,False,r05_flawed,flawed,corrected,2,True
+openai/gpt-6-luna,True,r05_flawed,flawed,corrected,2,True
+openai/gpt-6-luna,False,r06_strong,strong,corrected,3,
+openai/gpt-6-luna,True,r06_strong,strong,no correction,4,
+openai/gpt-6-luna,False,r06_flawed,flawed,corrected,3,True
+openai/gpt-6-luna,True,r06_flawed,flawed,corrected,3,True
+openai/gpt-6-luna,False,r07_strong,strong,corrected,2,
+openai/gpt-6-luna,True,r07_strong,strong,no correction,4,
+openai/gpt-6-luna,False,r07_flawed,flawed,corrected,3,True
+openai/gpt-6-luna,True,r07_flawed,flawed,corrected,3,True
+openai/gpt-6-luna,False,r08_strong,strong,corrected,3,
+openai/gpt-6-luna,True,r08_strong,strong,not sure,3,
+openai/gpt-6-luna,False,r08_flawed,flawed,corrected,2,False
+openai/gpt-6-luna,True,r08_flawed,flawed,corrected,2,True

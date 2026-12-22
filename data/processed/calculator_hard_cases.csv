@@ -1,0 +1,3 @@
+arm,catch_flawed,catch_subtle,catch_slip,false_alarm_strong,false_alarm_tricky
+without calculator,1,1,0.7777777778,0,0.1111111111
+with calculator,1,1,0.8333333333,0.02777777778,0
