@@ -8,13 +8,16 @@ import pytest
 
 from interview_practice import config
 from interview_practice.cache import ResponseCache
+from interview_practice.ledger import SpendLedger
 from interview_practice.llm import (
     Backend,
+    BackendSource,
     LLMError,
     ModelRefusedError,
     SpendCapError,
     build_request,
     parse_response,
+    seed_ledger,
     send,
 )
 from tests.conftest import fake_result
@@ -412,6 +415,7 @@ def capped_backend(catalog, tmp_path, client, cap=1.0):
         api_key="k",
         client_factory=lambda provider: client,
         byok_budget_usd=cap,
+        ledger=SpendLedger(tmp_path / "spend.jsonl"),
     )
 
 
@@ -524,3 +528,59 @@ def test_embedding_instruction_is_prefixed_in_qwens_format(catalog, tmp_path):
     # With and without the instruction are different vectors, so they are cached apart.
     backend.embed(["What is RAG?"])
     assert log[1][2] == ["What is RAG?"]
+
+
+def private_backend(catalog, client, tmp_path):
+    return Backend(
+        catalog,
+        None,
+        api_key="k",
+        client_factory=lambda provider: client,
+        ledger=SpendLedger(tmp_path / "spend.jsonl"),
+        private=True,
+    )
+
+
+def test_private_calls_ask_for_zero_retention_and_leave_only_the_cost(tmp_path, catalog):
+    client = CountingClient(byok_raw(0.6))
+    backend = private_backend(catalog, client, tmp_path)
+    body, _ = build_request(catalog[SONNET], [{"role": "user", "content": "my private CV"}])
+    backend.complete(body)
+    assert client.kwargs["extra_body"]["provider"] == {"data_collection": "deny", "zdr": True}
+    assert backend.byok_spent() == 0.6
+    files = [path for path in tmp_path.rglob("*") if path.is_file()]
+    assert [path.name for path in files] == ["spend.jsonl"]
+    assert "private CV" not in files[0].read_text()
+
+
+def test_a_private_backend_refuses_a_cache(tmp_path, catalog):
+    with pytest.raises(ValueError):
+        Backend(catalog, ResponseCache(tmp_path), api_key="k", private=True)
+
+
+def test_evaluation_requests_keep_their_routing(tmp_path, catalog):
+    # The response cache is keyed on the request, so the evaluation must not gain a field.
+    client = CountingClient(raw_text("hi"))
+    body, _ = build_request(catalog[LUNA], MESSAGES)
+    backend_with(catalog, client).complete(body)
+    assert client.kwargs["extra_body"]["provider"] == {"data_collection": "deny"}
+
+
+def test_ledger_is_seeded_once_from_the_response_files(tmp_path, catalog):
+    cache = ResponseCache(tmp_path / "responses")
+    since = config.BYOK_BUDGET_SINCE
+    for key, created in (("aa1", since + 60), ("bb2", since - 60)):
+        cache.put(key, {"request": {"model": SONNET}, "response": byok_raw(0.6, created)})
+    ledger = SpendLedger(tmp_path / "spend.jsonl")
+    seed_ledger(ledger, cache)
+    seed_ledger(ledger, cache)
+    assert ledger.spent(byok=True) == pytest.approx(1.2)
+    assert ledger.spent(byok=True, since=since) == 0.6
+
+
+def test_an_empty_model_list_is_not_remembered(catalog):
+    built = [Backend({}, None, "k"), Backend(catalog, None, "k"), Backend({}, None, "k")]
+    source = BackendSource(lambda: built.pop(0))
+    assert source.get().catalog == {}
+    online = source.get()
+    assert online.catalog == catalog and source.get() is online

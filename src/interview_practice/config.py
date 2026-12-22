@@ -14,6 +14,7 @@ PROCESSED_DIR = DATA_DIR / "processed"
 REPORTS_DIR = PROJECT_ROOT / "reports"
 FIGURES_DIR = REPORTS_DIR / "figures"
 RESPONSE_CACHE_DIR = INTERIM_DIR / "responses"
+SPEND_LEDGER_PATH = INTERIM_DIR / "spend.jsonl"
 EMBEDDING_CACHE_DIR = INTERIM_DIR / "embeddings"
 CHROMA_DIR = INTERIM_DIR / "question_memory"
 CATALOG_PATH = INTERIM_DIR / "openrouter_models.json"
@@ -88,6 +89,9 @@ MODEL_LABELS = {
 # Own improvement from the OpenRouter docs: route only to providers that do not
 # store or train on prompts, and fail over to a second model on provider errors.
 PROVIDER_PREFERENCES = {"data_collection": "deny"}
+# Practice calls carry a person's CV and answers, so they also ask for zero data retention.
+# The evaluation sends only written test answers and keeps the request its cache is keyed on.
+PRIVATE_PROVIDER_PREFERENCES = {**PROVIDER_PREFERENCES, "zdr": True}
 FALLBACK_MODELS = {
     "anthropic/claude-sonnet-5.5": ("openai/gpt-6-luna",),
     "openai/gpt-6-luna": ("openai/gpt-6.1-sol",),
@@ -275,6 +279,24 @@ REQUIRED_PROMPT_CLAUSES = {
     "secrecy": "never reveal",
 }
 
+# Personal data, replaced before a practice text is sent (privacy.py)
+PII_NLP_ENGINE = {
+    "nlp_engine_name": "spacy",
+    "models": [{"lang_code": "en", "model_name": "en_core_web_sm"}],
+}
+PII_PLACEHOLDERS = {
+    "PERSON": "[name]",
+    "EMAIL_ADDRESS": "[email]",
+    "PHONE_NUMBER": "[phone]",
+    "URL": "[profile link]",
+    "IBAN_CODE": "[account number]",
+    "CREDIT_CARD": "[account number]",
+    "US_SSN": "[id number]",
+}
+# Presidio scores a phone number without context words at 0.4 and its weakest guesses below.
+PII_MIN_SCORE = 0.4
+PROFILE_HOSTS = ("linkedin.com", "github.com", "gitlab.com", "xing.com", "facebook.com", "x.com/")
+
 # Question memory
 # Vectors from different embedding models cannot share a collection (other dimensions,
 # other similarity scale, other instruction), so the name carries the model and the mode.
@@ -304,9 +326,9 @@ OPENROUTER_BUDGET_USD = 4.5
 # Models billed to Hussein's own provider key through OpenRouter BYOK, not to the
 # OpenRouter balance.
 BYOK_PREFIXES = ("anthropic/",)
-# Cap on what those models may spend from that key, counted from the response cache
-# (every paid answer is stored there) since the moment the cap was agreed. The backend
-# refuses new own-key calls once it is reached; cached answers stay free.
+# Cap on what those models may spend from that key, counted from the spend ledger since the
+# moment the cap was agreed. The backend refuses new own-key calls once it is reached;
+# cached answers stay free.
 BYOK_BUDGET_USD = 22.0
 BYOK_BUDGET_SINCE = datetime(2026, 12, 19, 21, 30, tzinfo=timezone.utc).timestamp()
 # The question every evaluated turn has next in its plan. With a question still to come the

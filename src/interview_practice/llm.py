@@ -35,6 +35,7 @@ from interview_practice.catalog import (
     local_models,
     refresh_catalog,
 )
+from interview_practice.ledger import SpendLedger
 
 # Fields the SDK's create() takes by name; everything else travels in extra_body.
 SDK_NAMED_FIELDS = ("model", "messages")
@@ -307,14 +308,18 @@ class Backend:
         client_factory: Callable[[str], Any] | None = None,
         byok_budget_usd: float | None = config.BYOK_BUDGET_USD,
         embedding_cache_dir: Path | None = None,
+        ledger: SpendLedger | None = None,
+        private: bool = False,
     ) -> None:
+        if private and (cache is not None or embedding_cache_dir is not None):
+            raise ValueError("A private backend must not write requests or vectors to disk")
         self.catalog = catalog
         self.cache = cache
+        self.ledger = ledger if ledger is not None else SpendLedger()
+        self.private = private
         self.api_key = api_key
         self.byok_budget_usd = byok_budget_usd
         self.embedding_cache_dir = embedding_cache_dir
-        self._byok_spent: float | None = None
-        self._spend_lock = threading.Lock()
         self._client_factory = client_factory or self._make_client
         self._clients: dict[str, Any] = {}
         self._limiters: dict[str, RateLimiter] = {}
@@ -359,16 +364,8 @@ class Backend:
             return self._limiters[model.id]
 
     def byok_spent(self) -> float:
-        """Own-key spend since the cap was set: the cached responses plus this session's calls."""
-        with self._spend_lock:
-            if self._byok_spent is None:
-                self._byok_spent = 0.0
-                for entry in self.cache.entries() if self.cache is not None else ():
-                    response = entry.get("response") or {}
-                    cost, byok = billed_cost(response.get("usage") or {})
-                    if byok and (response.get("created") or 0) >= config.BYOK_BUDGET_SINCE:
-                        self._byok_spent += cost or 0.0
-            return self._byok_spent
+        """Own-key spend since the cap was set, over every process that shares the ledger."""
+        return self.ledger.spent(byok=True, since=config.BYOK_BUDGET_SINCE)
 
     def _check_cap(self, model: ModelInfo) -> None:
         capped = self.byok_budget_usd is not None and model.id.startswith(config.BYOK_PREFIXES)
@@ -383,6 +380,8 @@ class Backend:
 
     def complete(self, request: dict, *, repeat: int = 0) -> LLMResult:
         model = self.model(request["model"])
+        if self.private and model.provider == "openrouter":
+            request = {**request, "provider": dict(config.PRIVATE_PROVIDER_PREFERENCES)}
         key = request_key(request, provider=model.provider, repeat=repeat)
         if self.cache is not None:
             stored = self.cache.get(key)
@@ -419,10 +418,8 @@ class Backend:
         if self.cache is not None:
             self.cache.put(key, {"request": request, "response": raw, "latency_s": latency})
         result = parse_response(raw, model=model, latency_s=latency, cached=False, request=request)
-        if result.byok:
-            self.byok_spent()
-            with self._spend_lock:
-                self._byok_spent += result.cost_usd
+        if model.provider == "openrouter":
+            self.ledger.record(model.id, result.cost_usd, byok=result.byok, at=raw.get("created"))
         return result
 
     def _embedding_path(self, model: str, text: str) -> Path | None:
@@ -531,17 +528,60 @@ def send(
     return retry
 
 
-def get_backend() -> Backend:
-    """The app's backend: key from the environment, live catalog, local models, disk cache."""
+def seed_ledger(ledger: SpendLedger, cache: ResponseCache) -> None:
+    """Carry the spend recorded in the response files over to a ledger that does not exist yet."""
+    if ledger.exists:
+        return
+    for entry in cache.entries():
+        response = entry.get("response") or {}
+        cost, byok = billed_cost(response.get("usage") or {})
+        if cost:
+            model_id = (entry.get("request") or {}).get("model", "")
+            ledger.record(model_id, cost, byok=byok, at=response.get("created") or 0)
+
+
+def get_backend(*, private: bool = False) -> Backend:
+    """Key from the environment, live catalog, local models and the shared spend ledger.
+
+    `private` is what the practice pages use: nothing a candidate typed is written to disk.
+    The evaluation and the interviewer portraits keep the response cache.
+    """
     try:
         catalog = refresh_catalog()
     except CatalogError:
         catalog = {}
     for model in chat_models(catalog, local_models()):
         catalog.setdefault(model.id, model)
+    cache = ResponseCache(config.RESPONSE_CACHE_DIR)
+    ledger = SpendLedger(config.SPEND_LEDGER_PATH)
+    seed_ledger(ledger, cache)
     return Backend(
         catalog,
-        ResponseCache(config.RESPONSE_CACHE_DIR),
+        None if private else cache,
         os.environ.get(config.OPENROUTER_KEY_ENV),
-        embedding_cache_dir=config.EMBEDDING_CACHE_DIR,
+        embedding_cache_dir=None if private else config.EMBEDDING_CACHE_DIR,
+        ledger=ledger,
+        private=private,
     )
+
+
+class BackendSource:
+    """Hands out one backend, and builds a new one while the model list is still missing.
+
+    An app started without internet used to remember the empty list until it was restarted.
+    A backend is kept only once it knows the default model.
+    """
+
+    def __init__(self, build: Callable[[], Backend]) -> None:
+        self._build = build
+        self._kept: Backend | None = None
+        self._lock = threading.Lock()
+
+    def get(self) -> Backend:
+        with self._lock:
+            if self._kept is not None:
+                return self._kept
+            backend = self._build()
+            if config.DEFAULT_MODEL in backend.catalog:
+                self._kept = backend
+            return backend
