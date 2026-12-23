@@ -27,6 +27,7 @@ from interview_practice.interview import (
     prepare_questions,
     submit_answer,
 )
+from interview_practice.keypoints import review_points
 from interview_practice.llm import Backend, LLMResult
 from interview_practice.prompting import InterviewContext, system_prompt
 
@@ -54,9 +55,11 @@ def interview_cases(cases: Sequence[EvalCase], count: int = config.PRICE_QUESTIO
     return [case for case in cases if case.quality == "partial"][:count]
 
 
-def _use_questions(session: InterviewSession, cases: Sequence[EvalCase]) -> None:
-    """Swap the generated plan for questions we have answers to."""
-    session.questions = [case_question(case) for case in cases]
+def _use_questions(session: InterviewSession, cases: Sequence[EvalCase], backend: Backend) -> None:
+    """Swap the generated plan for questions we have answers to, reviewed as the app does it."""
+    session.questions, _ = review_points(
+        [case_question(case) for case in cases], session.context.difficulty, backend
+    )
     session.messages[0] = {
         "role": "system",
         "content": system_prompt(
@@ -83,7 +86,8 @@ def run_interview(
     session.canary = eval_canary(f"interview-price-{run}-{cache_conversation}")
     recording.step = "questions"
     prepare_questions(session, recording, None, use_guard=False)
-    _use_questions(session, cases)
+    recording.step = "key points"
+    _use_questions(session, cases, recording)
     recording.step = "opening"
     open_interview(session, recording)
     for number, case in enumerate(cases, start=1):

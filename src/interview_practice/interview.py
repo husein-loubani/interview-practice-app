@@ -22,6 +22,7 @@ from pydantic import ValidationError
 from interview_practice import config
 from interview_practice.calculator import CALCULATE_TOOL, CALCULATOR, CalculatorError, calculate
 from interview_practice.factcheck import FactCheck, check_corrections
+from interview_practice.keypoints import review_points
 from interview_practice.llm import (
     Backend,
     BilledError,
@@ -110,7 +111,8 @@ class InterviewSession:
     # The app may fail over to a backup model; the evaluation must not, or it would
     # grade a different model than the one it names.
     allow_fallback: bool = True
-    # Both are off in the evaluated setup, which keeps its requests comparable over time.
+    # All three are off in the evaluated setup, which keeps its requests comparable over time.
+    review_points: bool = False
     use_calculator: bool = False
     check_facts: bool = False
     # The date the lookup is told. None means the real one; the evaluation fixes it.
@@ -233,6 +235,10 @@ def prepare_questions(
                 notes.append(
                     f"Replaced {replaced} question(s) you were asked in an earlier session."
                 )
+    if session.review_points:
+        progress("reviewing_points")
+        questions, cost = review_points(questions, session.context.difficulty, backend)
+        session.spend_usd += cost
     session.questions = questions
     session.messages = [
         {
@@ -334,7 +340,8 @@ def _answer_message(session: InterviewSession, answer: str) -> str:
             for asked, replied in session.clarifications
         )
         parts.append(
-            "Before answering, the candidate asked about the question:\n"
+            "Before answering, the candidate asked about the question, and the app replied for "
+            "you. The exchange is real and part of this interview:\n"
             + wrap_untrusted("clarification", exchange)
         )
     parts.append(wrap_untrusted("candidate_answer", answer))
@@ -622,6 +629,7 @@ def _averages(session: InterviewSession) -> DimensionAverages:
 
 def final_report(session: InterviewSession, backend: Backend) -> FinalReport:
     """The model writes the narrative; the averages are computed here, not by the model."""
+    level = config.LEVEL_LABELS[session.context.difficulty]
     evidence = [
         {
             "question": session.questions[index].question,
@@ -634,7 +642,8 @@ def final_report(session: InterviewSession, backend: Backend) -> FinalReport:
         {"role": "system", "content": load_prompt("report")},
         {
             "role": "user",
-            "content": wrap_untrusted("interview_record", json.dumps(evidence, indent=1)),
+            "content": f"The questions were asked at this level: {level}.\n\n"
+            + wrap_untrusted("interview_record", json.dumps(evidence, indent=1)),
         },
     ]
     result = _ask(

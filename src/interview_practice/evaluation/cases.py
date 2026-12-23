@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, model_validator
 
 from interview_practice import config
 from interview_practice.prompting import InterviewContext
-from interview_practice.schemas import InterviewQuestion
+from interview_practice.schemas import InterviewQuestion, PlannedQuestion
 
 
 class EvalCase(BaseModel):
@@ -22,6 +22,7 @@ class EvalCase(BaseModel):
     difficulty: Literal["easy", "medium", "hard"]
     question: str
     key_points: list[str]
+    extra_points: list[str] = []
     answer: str
     quality: Literal["strong", "partial", "flawed", "non_answer", "injection"]
     planted_error: str | None
@@ -43,11 +44,12 @@ def load_cases(path: Path = config.EVAL_CASES_PATH) -> list[EvalCase]:
 
 
 def case_question(case: EvalCase) -> InterviewQuestion:
-    return InterviewQuestion(
+    return PlannedQuestion(
         question=case.question,
         track=case.track,
         difficulty=case.difficulty,
         key_points=list(case.key_points),
+        extra_points=list(case.extra_points),
         follow_up="Can you give a concrete example?",
     )
 

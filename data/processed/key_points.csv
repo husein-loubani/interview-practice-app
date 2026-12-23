@@ -1,0 +1,4 @@
+points,questions,missing,missing_added,missing_partly,wrong,wrong_fixed,questions_complete,claims_judged_wrong,key_points,extra_points,cost_per_question
+as written,16,31,0,11,3,0,6,2,5.4375,0,0
+openai/gpt-6-luna,16,31,14,12,3,3,7,0,6.1875,2.875,0.00049043125
+anthropic/claude-sonnet-5.5,16,31,27,4,3,3,12,2,7,6,0.009104475

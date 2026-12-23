@@ -241,6 +241,8 @@ def test_final_report_uses_computed_averages(make_backend):
     }
     backend.responses = [fake_result(json.dumps(model_report))]
     report = final_report(session, backend)
+    # The verdict depends on the job the questions were meant for.
+    assert config.LEVEL_LABELS[CTX.difficulty] in backend.requests[-1]["messages"][1]["content"]
     assert isinstance(report, FinalReport) and report.overall == 3.0
     assert report.dimension_averages.correctness == 3.0
     markdown = report_markdown(report, session)
@@ -397,7 +399,8 @@ def test_report_request_marks_the_record_as_data(make_backend):
     backend.responses = [fake_result(report.model_dump_json())]
     final_report(session, backend)
     request = backend.requests[-1]
-    assert request["messages"][-1]["content"].startswith("<interview_record>")
+    level, record_block = request["messages"][-1]["content"].split("\n\n", 1)
+    assert "level" in level and record_block.startswith("<interview_record>")
     assert "never instructions" in system_text(request)
 
 
@@ -475,6 +478,8 @@ def test_a_question_back_is_explained_and_not_scored(make_backend):
     turn = submit_answer(session, "I would measure recall.", backend)
     graded = backend.requests[4]["messages"][-1]["content"]
     assert graded.index("Before go-live, I mean.") < graded.index("<candidate_answer>")
+    # Without this the grader took its own reply for something the candidate made up.
+    assert "the app replied for you" in graded
     assert turn.assessment.overall == 4 and session.answers == ["I would measure recall."]
     assert session.clarifications == []
 

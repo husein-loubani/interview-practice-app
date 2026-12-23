@@ -64,6 +64,30 @@ class QuestionSet(StrictModel):
     questions: list[InterviewQuestion]
 
 
+class ReviewedPoints(StrictModel):
+    key_points: list[str] = Field(description="Points a good answer has to cover, at most seven.")
+    extra_points: list[str] = Field(
+        description="Points a strong candidate may add and nobody needs, at most six."
+    )
+
+
+class PlannedQuestion(InterviewQuestion):
+    """A question whose key points were reviewed."""
+
+    extra_points: list[str] = []
+
+
+class RemarkCheck(StrictModel):
+    number: int
+    evidence: str = Field(description="The words of the notes this rests on, or empty.")
+    status: Literal["yes", "partly", "no"]
+
+
+class PointVerdict(StrictModel):
+    remarks: list[RemarkCheck] = Field(description="One entry per remark, in order.")
+    wrong_points: list[str]
+
+
 class DimensionScores(StrictModel):
     correctness: int = Score
     depth: int = Score

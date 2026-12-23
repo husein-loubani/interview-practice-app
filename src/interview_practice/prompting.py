@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from string import Template
 
 from interview_practice import config
-from interview_practice.schemas import InterviewQuestion
+from interview_practice.schemas import InterviewQuestion, PlannedQuestion
 from interview_practice.texts import load_prompt, wrap_untrusted
 
 TECHNIQUE_START = "<technique>"
@@ -47,6 +47,9 @@ def _question_plan(questions: Sequence[InterviewQuestion]) -> str:
     for number, question in enumerate(questions, start=1):
         lines.append(f"{number}. {question.question}")
         lines.append(f"   Key points: {'; '.join(question.key_points)}")
+        if isinstance(question, PlannedQuestion) and question.extra_points:
+            extra = "; ".join(question.extra_points)
+            lines.append(f"   Worth credit, but never a gap when missing: {extra}")
         lines.append(f"   Follow-up if the answer is thin: {question.follow_up}")
     return "\n".join(lines) + "\n"
 

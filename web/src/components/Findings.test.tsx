@@ -56,10 +56,12 @@ test("the guard table counts only the messages kept apart", () => {
       results={{
         redteam_layers: [layer],
         guard_comparison: [guard("tune", 0.88), guard("test", 1)],
+        redteam_layers_gemma: [{ layer: "prompt", attack_success_rate: 0.025, attacks: 40 }],
       }}
     />,
   );
   expect(screen.getByText("25 of 25")).toBeTruthy();
   expect(screen.getByText("1 of 34")).toBeTruthy();
   expect(screen.queryByText("22 of 25")).toBeNull();
+  expect(screen.getByText(/1 of 40 attacks got through: a job ad/)).toBeTruthy();
 });

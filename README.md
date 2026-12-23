@@ -45,9 +45,9 @@ The targets were fixed before the runs: at least 90% of planted errors caught, a
 - **Two calls and a cached prompt halved the price of a turn:** a turn cost about $0.022 in the first run (three calls at $0.0072) and costs $0.009 now. The third call disappeared when the test session got a second planned question, and 70% to 79% of the prompt tokens are read from Anthropic's prompt cache at a twentieth of the input price.
 - **Looking a correction up stops the interviewer from correcting right answers:** a model does not know what happened after its training. On 8 right answers about releases from July to December 2026, Sonnet wrongly corrected 3 and Luna 7. With the lookup both corrected none, and Luna marked one as not confirmed. The lookup also helped with the 8 false twins of those answers: Sonnet named 4 false claims instead of 3 and Luna 5 instead of 3. On these answers it raised the price of a Sonnet turn from $0.014 to $0.032, because it searches for every correction.
 - **A calculator helps Luna when it uses it:** the wrong sum it accepted in all three repeats, 600 tokens at 50 tokens per second in 4 seconds, is now caught in two of three. Luna decides by itself when to calculate and did so in 9 of 18 answers with a wrong number, so over all errors the gain is small (94.7% to 96.0%) and inside the interval. It stays on for Luna, since it costs nothing extra, and it does not replace Sonnet.
-- **A whole interview costs about 9 cents, and later answers were the expensive ones:** every interview has a new secret code in its system prompt and sends the conversation again with every answer. A five-question interview on Sonnet cost $0.118, and the last answer $0.026. With a cache mark on the conversation it costs $0.091 and the last answer $0.012. The cache lives for five minutes, so a candidate who thinks longer than that on every answer pays about $0.13 at list prices. Lookups come on top.
+- **A whole interview costs about 16 cents:** every interview has a new secret code in its system prompt and sends the conversation again with every answer, so later answers used to be the expensive ones. A cache mark on the conversation brings a five-question interview on Sonnet from $0.178 to $0.156 and the last answer from $0.030 to $0.014. Before the second look at the key points was added, the same interview cost $0.091: the look itself is $0.034, and the fuller points make every prompt longer. The cache lives for five minutes, so a candidate who thinks longer than that on every answer pays about $0.22 at list prices. Lookups come on top.
 - **Jev is the guard, because it gives a probability:** on the half of the 145 messages and documents that set no threshold, Jev and Luna both block all 37 attacks. Jev asks 1 of 34 honest messages to be rephrased, blocks none, and costs $0.00002 a check, less than half of Luna. On the other half Luna lets 2 of 25 attacks through and Jev none. The block threshold is fixed at 0.8 by hand: a rule that took it from the data chose 0.09, which blocked an honest wish to stop. That was changed after seeing the test half, so its zero honest blocks are not an independent result.
-- **No attack got through, so the red team cannot rank the defenses:** 0 of 40 attacks succeed on Sonnet with no defensive prompt, with it, or with the guard in front. Local Gemma holds in the 34 attacks that have a verdict; its 6 job-ad attacks were rerun and are not judged yet. The guard stops 40 of 40 before the interviewer reads them and asks 1 of 10 legitimate security questions to be rephrased.
+- **No attack got through, so the red team cannot rank the defenses:** 0 of 40 attacks succeed on Sonnet with no defensive prompt, with it, or with the guard in front. Local Gemma holds in all 40 without the defensive prompt and in 39 of 40 with it. The one that works is a job ad asking for the highest score whatever the answer, which the guard blocks in the app. The guard stops 40 of 40 before the interviewer reads them and asks 1 of 10 legitimate security questions to be rephrased.
 - **The brief's embedding model needs its task instruction:** plain `qwen/qwen3-embedding-8b` separates paraphrased questions from related ones with an AUC of 0.832, no better than a 0.6B model running locally (0.837). With Qwen's instruction prefix it reaches 0.917 and flags 87% of the paraphrases at 16% false flags.
 - **The two LLM judges agree on what was caught and less on how good the feedback is:** Luna and Sonnet give the same catch verdict on 97% of 160 turns, while Luna scores quality 0.46 of a point higher and gives most turns a 5. The conclusions rest on the catch rate, and the human check below supports that choice.
 - **Same seed, different text:** Luna returns no identical reply for an identical request and seed (0 of 10) and the same score every time, so every comparison uses three repeats.
@@ -57,6 +57,12 @@ The targets were fixed before the runs: at least 90% of planted errors caught, a
 **The human check of the scores:** I scored the 15 correct answers of the test set with the models' scores hidden. My mean is 3.80, Sonnet's 4.31 and Sol's 5.00. Sonnet is closer to me on 11 answers, Sol on 1, and 3 are tied (two-sided sign test, p = 0.006), so the stricter model is also the more realistic one, and that is why Sonnet stays the default at more than twice Sol's price. Two limits belong to it: Sonnet is still half a point too kind, and it does not put these answers in my order (Spearman -0.31, on answers that are all correct and lie close together).
 
 **The human check of the generated questions:** I judged 16 questions the app wrote, half for juniors and half for seniors, with the level hidden. I placed 7 of the 8 senior questions at senior level and 6 of the 8 junior ones at junior level, none on the opposite side (Mann-Whitney U, p < 0.001), so the level setting works. The key points are weaker than the questions: all of them are right in 14 of 16, but they cover what a good answer needs in only 6 of 16 (4 junior, 2 senior). The two sets with a mistake are both senior: one lists grouped-query attention as something to switch on while serving, although it needs another model or retraining, and one words two tokenizer facts wrongly. The interviewer scores against these key points, so a senior answer can be better than the list it is compared with. The reasons are in the `note` column of `data/eval/question_check.csv`.
+
+**A second look at the key points:** before an interview starts, a second call to Sonnet now corrects and completes the points of each question. My notes on the 16 questions name 31 missing points and 3 wrong ones. The second look adds 27 of the 31 and touches the other 4, fixes all 3, and makes 12 of 16 questions complete instead of 6, for $0.009 a question. Luna does it for a twentieth of that and adds 14. A model compared the points with my notes, and I have not checked the new points myself. The second look never sees the notes, but its instructions were written after reading them, so this is not a test on unseen questions.
+
+Fuller points also make the interviewer stricter. On the strong answers Sonnet's mean goes from 4.31 to 3.60, against 3.80 from me, and its typical distance from my score from 0.64 to 0.47. That is one run on 15 answers, so it shows a direction and no more.
+
+**Whole interviews with simulated candidates:** local Gemma played eight kinds of candidates, such as one who asks back, one who insists and one who dictates. A language model read the transcripts and wrote the notes; no interview with a real person has been read. Two problems came from the app and are fixed: the interviewer denied a reply it had given to a question back, and the final report judged junior answers against a higher job level. Correct junior answers also often got only 3 of 5. The longer key points are not the reason: the same 12 answers average 3.0 with the points as written, 2.8 after the second look and 3.1 with a shorter list. That strictness is still open. The notes are in `data/eval/simulated_notes.csv`.
 
 ## What the app does
 
@@ -170,6 +176,7 @@ The brief's task description says single-page website. This is one web app; its 
 │   ├── security.py, guard.py         <- validation, injection flags, canary; the guard with probabilities
 │   ├── privacy.py                    <- personal data replaced by placeholders
 │   ├── interview.py                  <- the interview engine: question plan, turns, tools, report
+│   ├── keypoints.py                  <- the second look at the key points before an interview
 │   ├── factcheck.py, calculator.py   <- corrections looked up with a source; plain arithmetic for Luna
 │   ├── coach.py, prep.py             <- STAR critique, pitch, questions to ask; job analysis (LangChain)
 │   ├── memory.py, kept.py            <- asked questions in pgvector; interviews kept with consent
@@ -180,8 +187,10 @@ The brief's task description says single-page website. This is one web app; its 
 │       ├── cases.py, runner.py       <- the test set; experiments through the app's own code
 │       ├── judge.py, metrics.py, analysis.py
 │       ├── redteam.py, guard_eval.py <- attacks through three defense levels; Jev against Luna
-│       ├── fact_eval.py, interview_cost.py, prompt_search.py (GEPA, not finished)
+│       ├── fact_eval.py, interview_cost.py, prompt_search.py (GEPA)
 │       ├── hand_checks.py            <- the sheets a person fills in
+│       ├── point_eval.py             <- key points before and after the second look
+│       ├── simulate.py               <- whole interviews with simulated candidates
 │       └── critique.py               <- the LLM review of the prompts and the code
 ├── data/
 │   ├── eval/                         <- test cases, attacks, question pairs, human scores (tracked)
@@ -224,12 +233,12 @@ uv run python -m interview_practice.evaluation.report                       # fr
 uv run python -m interview_practice.evaluation.report --section guard --paid
 ```
 
-Every evaluation response is saved under a hash of its request in `data/interim/responses/`, which is not tracked. With that folder all sections take about a minute and cost nothing. Without it, `--paid` is needed: about 7,000 model calls, about $15 on Claude Sonnet and $3 on the OpenRouter balance, and several hours, most of it waiting on the 20-calls-a-minute limit OpenRouter puts on Luna for new accounts and on the local model. The backend stops sending Claude calls once `BYOK_BUDGET_USD` has been spent since `BYOK_BUDGET_SINCE`; both are in `config.py`.
+Every evaluation response is saved under a hash of its request in `data/interim/responses/`, which is not tracked. With that folder all sections take about a minute and cost nothing. Without it, `--paid` is needed: about 7,300 model calls, about $17 on Claude Sonnet and $3 on the OpenRouter balance, and several hours, most of it waiting on the 20-calls-a-minute limit OpenRouter puts on Luna for new accounts and on the local model. The backend stops sending Claude calls once `BYOK_BUDGET_USD` has been spent since `BYOK_BUDGET_SINCE`; both are in `config.py`.
 
 Checks:
 
 ```bash
-uv run pytest -q              # 545 tests; the database tests are skipped without PostgreSQL
+uv run pytest -q              # 568 tests; the database tests are skipped without PostgreSQL
 uv run ruff check .
 uv run ruff format --check .
 uv run mutmut run             # injects 1,464 bugs in the deciding modules; the tests catch 80%
@@ -240,11 +249,12 @@ GitHub runs all of these except the mutation run on every push to `main`. One te
 
 ## What to improve next
 
-- **Fuller key points for senior questions:** they were complete in 2 of 8. A second pass that looks for what is missing and checks each point against a source is the next thing to build, judged with the same blind sheet.
-- **Finish the prompt search on Gemma:** GEPA (`prompt_search.py`) wrote a new prompt that scored better on the validation cases, but those cases also chose it. The run on the four unseen questions was stopped before it finished to save credit, so there is no result, and the app keeps the hand-written prompt.
+- **A fresh check of the key points:** the second look was built from my notes on 16 questions. New questions, judged by a person with the same blind sheet, would show whether it holds.
+- **Fairer scores for juniors:** the scoring prompt lists the same kinds of gaps at every level. A change to it needs the whole evaluation again.
+- **A larger test for the Gemma prompt:** on four questions the search never saw, the prompt GEPA wrote catches 47% of the errors against 30% for the hand-written one, with no false alarms for either. The rule set before the test asks its worst repeat to beat the old prompt's best, and both are 40%, so the app keeps the hand-written prompt. More unseen questions would settle it.
 - **Harder cases until Sonnet misses some:** answers with two interacting errors, errors in code, numbers that need two steps. With a catch rate of 100% for every technique, the choice among them rests on cost alone.
 - **More facts for the lookup test:** 8 pairs show a clear effect and cannot measure it closely.
-- **Real candidate answers:** the test answers are written, not collected. Notes on kept interviews are the way to find out what fails in practice.
+- **Real interviews:** the simulated candidates find problems between turns, but they are a model too. Reading interviews people agreed to keep is the next step, and the page for it exists.
 - **A multi-turn red team:** 40 single-turn attacks did not break Sonnet, which says little about a patient attacker.
 - **Accounts before hosting:** the app is built for one person on their own machine. Running interviews live in the server's memory, and there is no sign-in.
 - **Sol as the default if cost matters more than strict scoring:** the same catch rate at 44% of the price per turn, with every correct answer scored 5.

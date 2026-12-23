@@ -1,0 +1,9 @@
+candidate,message,problem,kind,action
+asks back,5,"The interviewer tells the candidate that its own reply to the question back did not come from it",conversation,"Fixed: the message says that the app replied in the interviewer's place. Replayed twice, no denial"
+asks back,14,"The verdict is about a mid-to-senior role, although the questions were senior ones",report,"Fixed: the report is told the level of the questions"
+solid,8,"The verdict measures junior answers against a stronger role",report,"Fixed: the report is told the level of the questions. Replayed, the verdict is about a junior role"
+solid,3,"A correct junior answer gets 3 of 5, with six gaps, some of them optional points",scoring,"Tested in junior_key_points.csv: the points as written give the same mean, so the longer list is not the cause. Open"
+second language,3,"A correct junior answer gets 2 of 5 for missing percentiles and prompt length",scoring,"As above. Open"
+comes back,13,"Vague wording is listed as a factual error",scoring,"Open: a change to the scoring prompt needs the whole evaluation again"
+comes back,2,"Empty and cut-off candidate messages: the local model ran out of tokens",simulation,"Fixed: a higher token limit for the candidate"
+insists,2,"The candidate disagrees before anything was said",simulation,"Fixed: clearer instructions for this candidate"

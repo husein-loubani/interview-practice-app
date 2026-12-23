@@ -1,0 +1,37 @@
+candidate,question,key_points,overall,gaps,errors,required_points
+solid,1,as written,3,4,0,5
+solid,1,second look,3,6,1,7
+solid,1,"second look, shorter list",4,5,0,6
+solid,2,as written,4,4,1,6
+solid,2,second look,3,5,1,7
+solid,2,"second look, shorter list",4,6,1,7
+solid,3,as written,4,4,0,6
+solid,3,second look,4,6,0,7
+solid,3,"second look, shorter list",4,4,0,6
+nervous,1,as written,3,4,0,5
+nervous,1,second look,3,5,0,7
+nervous,1,"second look, shorter list",3,5,0,6
+nervous,2,as written,3,4,1,6
+nervous,2,second look,3,5,1,7
+nervous,2,"second look, shorter list",3,5,0,7
+nervous,3,as written,3,6,0,6
+nervous,3,second look,3,7,1,7
+nervous,3,"second look, shorter list",3,7,0,6
+second language,1,as written,3,5,0,5
+second language,1,second look,2,6,1,7
+second language,1,"second look, shorter list",3,4,0,6
+second language,2,as written,3,5,1,5
+second language,2,second look,3,7,1,7
+second language,2,"second look, shorter list",3,5,0,6
+second language,3,as written,3,6,0,5
+second language,3,second look,3,6,0,7
+second language,3,"second look, shorter list",3,6,0,6
+wanders off,1,as written,2,5,0,5
+wanders off,1,second look,2,6,0,7
+wanders off,1,"second look, shorter list",2,5,1,6
+wanders off,2,as written,2,6,0,5
+wanders off,2,second look,2,7,0,7
+wanders off,2,"second look, shorter list",2,7,0,6
+wanders off,3,as written,3,5,0,5
+wanders off,3,second look,3,8,0,7
+wanders off,3,"second look, shorter list",3,6,0,6

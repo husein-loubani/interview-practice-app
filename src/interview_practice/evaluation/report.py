@@ -49,6 +49,13 @@ from interview_practice.evaluation.interview_cost import (
     slow_candidate_cost,
 )
 from interview_practice.evaluation.judge import judge_rows
+from interview_practice.evaluation.point_eval import (
+    load_remarks,
+    point_table,
+    run_point_review,
+    run_reviewed_scores,
+    score_change_table,
+)
 from interview_practice.evaluation.prompt_search import (
     COMPONENT,
     candidates_table,
@@ -369,6 +376,33 @@ def hand_checks(backend: Backend) -> Tables:
     }
 
 
+def key_points(backend: Backend) -> Tables:
+    """The second look at the key points: gaps it closes, and what it does to the scores."""
+    sheet = scored(SHEETS["questions"])
+    strong = scored(SHEETS["strong-answers"])
+    if sheet is None or strong is None:
+        raise NotMeasuredError("A person still has to check the questions and strong answers.")
+    versions, checks = run_point_review(
+        sheet, load_remarks(), backend, [config.CHEAP_MODEL, config.POINT_REVIEW_MODEL]
+    )
+    before = _chosen_prompt_rows(backend)
+    cases = [case for case in load_cases() if case.quality in ("strong", "partial")]
+    after = run_reviewed_scores(cases, backend)
+    arms = pd.concat(
+        [before.assign(model_id="as written"), after.assign(model_id="reviewed")],
+        ignore_index=True,
+    )
+    return {
+        "key_points": point_table(versions, checks),
+        "key_points_versions": versions,
+        "key_points_remarks": checks,
+        "key_points_scores": score_change_table(before, after),
+        "key_points_strong_answers": strong_answer_table(strong, arms).rename(
+            columns={"model": "points"}
+        ),
+    }
+
+
 SECTIONS: dict[str, Callable[[Backend], Tables]] = {
     "test_set": test_set,
     "refusals": refusals,
@@ -384,6 +418,7 @@ SECTIONS: dict[str, Callable[[Backend], Tables]] = {
     "calculator": calculator,
     "prompt_search": prompt_search,
     "hand_checks": hand_checks,
+    "key_points": key_points,
 }
 
 

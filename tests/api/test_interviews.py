@@ -9,9 +9,14 @@ from interview_practice.memory import QuestionMemory
 from tests.api.conftest import NO_DATABASE
 from tests.conftest import decision_result, fake_result, system_text
 from tests.test_interview import question_set, record
+from tests.test_keypoints import reviewed
 
 QUESTIONS = ("What is recall@k?", "Why rerank?", "When does chunking hurt?")
-SETUP = [question_set(*QUESTIONS), fake_result("Welcome. " + QUESTIONS[0])]
+SETUP = [
+    question_set(*QUESTIONS),
+    *(reviewed("point a", "point c") for _ in QUESTIONS),
+    fake_result("Welcome. " + QUESTIONS[0]),
+]
 ANSWER = decision_result("answer")
 
 
@@ -51,7 +56,7 @@ def test_the_browser_never_receives_the_plan(make_api):
     interview = begin(api)
     session = api.services.interviews.get(interview["id"]).session
     points = session.questions[0].key_points
-    assert points and points[0] in system_text(api.backend.requests[1])
+    assert points and points[0] in system_text(api.backend.requests[4])
     seen = str(interview) + str(api.events(answers(interview), send(interview)))
     assert session.canary not in seen and QUESTIONS[2] not in seen
     assert not any(point in seen for point in points)
@@ -168,7 +173,7 @@ def test_an_unknown_interview_says_what_to_do(make_api):
 def test_developer_choices_need_a_developer_server(make_api):
     choices = {"model_id": "openai/gpt-6-luna", "variant": "few_shot"}
     for developer, model in ((False, config.DEFAULT_MODEL), (True, "openai/gpt-6-luna")):
-        api = make_api(SETUP[:1], developer=developer)
+        api = make_api(SETUP[:-1], developer=developer)
         prepared = api.run("/api/interviews", {"num_questions": 3, "developer": choices})
         session = api.services.interviews.get(prepared["id"]).session
         assert session.model_id == model

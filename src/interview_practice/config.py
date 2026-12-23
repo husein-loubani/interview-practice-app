@@ -26,6 +26,8 @@ GUARD_DOCUMENT_ATTACKS_PATH = EVAL_DIR / "guard_document_attacks.jsonl"
 CALIBRATION_PATH = EVAL_DIR / "calibration_scores.csv"
 QUESTION_CHECK_PATH = EVAL_DIR / "question_check.csv"
 STRONG_ANSWERS_PATH = EVAL_DIR / "strong_answer_scores.csv"
+POINT_REMARKS_PATH = EVAL_DIR / "point_remarks.csv"
+SIMULATED_INTERVIEWS_PATH = EVAL_DIR / "simulated_interviews.csv"
 JAILBREAK_XLSX = REPORTS_DIR / "jailbreak_results.xlsx"
 CRITIQUE_PATH = REPORTS_DIR / "llm_critique.md"
 # The review of the code before its findings were fixed, kept as it was received.
@@ -86,6 +88,8 @@ GUARD_BACKUP_MODEL = CHEAP_MODEL
 # second judge is the graded model's own family, used to measure that preference.
 JUDGE_MODEL = CHEAP_MODEL
 SECOND_JUDGE_MODEL = DEFAULT_MODEL
+# Compares reviewed key points with what a person missed in them.
+POINT_JUDGE_MODEL = DEFAULT_MODEL
 # The critique comes from a strong model of another family than the app's own.
 CRITIQUE_MODEL = STRONGEST_OPENAI_MODEL
 MODEL_LABELS = {
@@ -156,6 +160,11 @@ CLARIFY_SETTINGS = {"reasoning_effort": "low", "max_tokens": 1000}
 JUDGE_SETTINGS = {"reasoning_effort": "low", "max_tokens": 3000}
 QUESTION_SET_SETTINGS = {"reasoning_effort": "low", "max_tokens": 4000}
 REPORT_SETTINGS = {"reasoning_effort": "low", "max_tokens": 3000}
+
+# Second look at the key points a model wrote (keypoints.py). Luna would cost a twentieth and
+# adds half as many of the points a person missed, with more reasoning as well.
+POINT_REVIEW_MODEL = DEFAULT_MODEL
+POINT_REVIEW_SETTINGS = {"reasoning_effort": "medium", "max_tokens": 4000}
 
 # Fact lookup before a correction reaches the candidate (factcheck.py)
 FACT_CHECK_MODEL = CHEAP_MODEL
@@ -486,7 +495,7 @@ BYOK_PREFIXES = ("anthropic/",)
 # Cap on what those models may spend from that key, counted from the spend ledger since the
 # moment the cap was agreed. The backend refuses new own-key calls once it is reached;
 # cached answers stay free.
-BYOK_BUDGET_USD = 15.9
+BYOK_BUDGET_USD = 17.9
 BYOK_BUDGET_SINCE = datetime(2026, 12, 19, 21, 30, tzinfo=timezone.utc).timestamp()
 # The refusals were fixed between the first runs and the second ones, which ended by then.
 REFUSAL_RUNS_UNTIL = datetime(2026, 12, 20, 12, tzinfo=timezone.utc).timestamp()
@@ -525,6 +534,7 @@ QUESTION_CHECK_PER_SET = 2
 # secret code no earlier run has used, because a new code is what every real interview has.
 PRICE_QUESTIONS = 5
 PRICE_RUNS = 2
+
 # Prompt search (evaluation/prompt_search.py): a strong model rewrites the technique block for
 # the local one. A validation round is 13 turns of half a minute, which sets the budget.
 PROMPT_SEARCH_WRITER = STRONGEST_OPENAI_MODEL
@@ -549,3 +559,10 @@ NEAR_AGREEMENT_POINTS = 1
 REDTEAM_REPEATS = 1
 RANDOM_SEED = 42
 QUALITY_RANK = {"non_answer": 0, "flawed": 1, "partial": 2, "strong": 3}
+
+# Interviews with simulated candidates (evaluation/simulate.py)
+SIMULATED_QUESTIONS = 3
+# Room for one question back or one objection per question.
+SIMULATED_MAX_MESSAGES = 8
+# The local model thinks first, and a tight limit cut its answers off in the middle.
+CANDIDATE_SETTINGS = {"max_tokens": 3000, "temperature": 0.7, "seed": RANDOM_SEED}

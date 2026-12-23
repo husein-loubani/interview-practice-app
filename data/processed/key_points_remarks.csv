@@ -1,0 +1,103 @@
+points,sample_id,asked_level,kind,remark,status,evidence
+as written,2,easy,missing,Multi-head attention,no,
+as written,2,easy,missing,"Parallel computation holds for training and prefill, while generation still decodes one token at a time",partly,"Computation can be parallelized across positions, unlike sequential recurrent models"
+openai/gpt-6-luna,2,easy,missing,Multi-head attention,yes,Multi-head attention lets the model attend to different kinds of relationships in parallel.
+openai/gpt-6-luna,2,easy,missing,"Parallel computation holds for training and prefill, while generation still decodes one token at a time",partly,attention can compute representations for many positions in parallel during training; autoregressive generation still produces tokens sequentially.
+anthropic/claude-sonnet-5.5,2,easy,missing,Multi-head attention,yes,Multiple heads capture different kinds of relationships.
+anthropic/claude-sonnet-5.5,2,easy,missing,"Parallel computation holds for training and prefill, while generation still decodes one token at a time",partly,"all positions are computed at once with matrix multiplications, unlike an RNN, which must go word by word. This gives much faster training on GPUs"
+as written,3,easy,missing,Very small chunks bloat the index with many more vectors,no,
+as written,3,easy,missing,"Parent-document retrieval: search small chunks, return the larger section around them",no,
+openai/gpt-6-luna,3,easy,missing,Very small chunks bloat the index with many more vectors,partly,Fewer chunks may reduce indexing overhead.
+openai/gpt-6-luna,3,easy,missing,"Parent-document retrieval: search small chunks, return the larger section around them",partly,"If a small chunk is retrieved, fetching an adjacent chunk can sometimes restore context without indexing everything as large chunks."
+anthropic/claude-sonnet-5.5,3,easy,missing,Very small chunks bloat the index with many more vectors,yes,"but may lose surrounding context (pronouns, definitions, earlier steps), giving fragmentary answers and more chunks to index and search"
+anthropic/claude-sonnet-5.5,3,easy,missing,"Parent-document retrieval: search small chunks, return the larger section around them",yes,"Parent-document or small-to-big retrieval: match on small chunks, then return the larger surrounding section"
+as written,4,hard,missing,Diagnosing the 9-second p95 latency,no,
+as written,4,hard,missing,The 800 million output tokens a month in the calculation,partly,"Do back-of-envelope math, e.g. 6B input tokens per month"
+as written,4,hard,missing,Finding the root cause of the tripled spend,partly,"Start by measuring: token breakdown by component (system prompt, retrieved context, history), request type distribution, and cost per resolved ticket"
+openai/gpt-6-luna,4,hard,missing,Diagnosing the 9-second p95 latency,partly,"Use latency percentiles and error rates as guardrails too: smaller models, shorter prompts, and caching may improve p95, while extra routing or fallback calls can worsen it."
+openai/gpt-6-luna,4,hard,missing,The 800 million output tokens a month in the calculation,yes,"At current volume, that is 6B input tokens and 0.8B output tokens monthly; calculate spend from actual rates."
+openai/gpt-6-luna,4,hard,missing,Finding the root cause of the tripled spend,yes,"Measure the recent spend increase against request volume, token mix, model choice, retries, and price changes; this distinguishes a unit-cost problem from a traffic or reliability change."
+anthropic/claude-sonnet-5.5,4,hard,missing,Diagnosing the 9-second p95 latency,yes,"latency split into TTFT and decode time. Output is the slow part of the 9s p95, so shorter outputs also cut latency."
+anthropic/claude-sonnet-5.5,4,hard,missing,The 800 million output tokens a month in the calculation,yes,"2M x 400 out = 0.8B output tokens per month. Output tokens cost about 3-5x input per token, so 0.8B output can cost as much as or more than 6B input."
+anthropic/claude-sonnet-5.5,4,hard,missing,Finding the root cause of the tripled spend,yes,"Note that tripled spend may also come from retries, runaway context or traffic mix, so check for those first."
+as written,5,easy,missing,Why the compute a provider spends grows with the number of tokens,partly,"Providers bill per input and output token, with output usually costing more"
+as written,5,easy,missing,Reasoning tokens are billed too,no,
+as written,5,easy,missing,Batch discounts,no,
+openai/gpt-6-luna,5,easy,missing,Why the compute a provider spends grows with the number of tokens,partly,"API charges generally scale with input and output tokens; Tokens are text chunks, not whole words; longer prompts, context, or responses usually mean more billed tokens."
+openai/gpt-6-luna,5,easy,missing,Reasoning tokens are billed too,no,
+openai/gpt-6-luna,5,easy,missing,Batch discounts,partly,"Avoid unnecessary API calls, but weigh batching or other optimizations against latency and reliability requirements."
+anthropic/claude-sonnet-5.5,5,easy,missing,Why the compute a provider spends grows with the number of tokens,yes,"compute and memory per request scale with tokens processed, so providers bill per token (often per million), not per word or request"
+anthropic/claude-sonnet-5.5,5,easy,missing,Reasoning tokens are billed too,yes,"Reasoning models bill hidden thinking tokens as output tokens, so cost can exceed visible output"
+anthropic/claude-sonnet-5.5,5,easy,missing,Batch discounts,partly,also batch APIs for non-urgent work
+as written,6,hard,missing,A lock or reservation for a request that is still in flight,no,
+as written,6,hard,missing,Passing an idempotency key on to the downstream payment provider,no,
+as written,6,hard,missing,"Limits for partial refunds, so that together they never exceed the original payment",partly,plus amount limits and permission scoping
+as written,6,hard,missing,Which layer of the stack each protection lives in,partly,enforced server-side by the tool backend; Distinguish retries at the transport layer from model-initiated repeat calls
+openai/gpt-6-luna,6,hard,missing,A lock or reservation for a request that is still in flight,partly,"durable, atomic deduplication; ... Keep backend enforcement as the final defense against duplicates and concurrency; concurrent requests"
+openai/gpt-6-luna,6,hard,missing,Passing an idempotency key on to the downstream payment provider,yes,propagate the key to the payment provider where supported
+openai/gpt-6-luna,6,hard,missing,"Limits for partial refunds, so that together they never exceed the original payment",yes,"bounded cumulative refunds per payment, to catch semantically duplicate intents that arrive with different keys"
+openai/gpt-6-luna,6,hard,missing,Which layer of the stack each protection lives in,yes,trusted orchestrator derive a stable key; Enforce idempotency at the authoritative refund backend; transport/client retries ... agent orchestrator recognizes repeated calls; Put risk controls in the application policy and enforce authorization at the backend
+anthropic/claude-sonnet-5.5,6,hard,missing,A lock or reservation for a request that is still in flight,yes,"If the first call is still in flight, return 409/in-progress or wait."
+anthropic/claude-sonnet-5.5,6,hard,missing,Passing an idempotency key on to the downstream payment provider,yes,Pass the key through to the PSP's own idempotency support (e.g. Stripe Idempotency-Key) and give keys a TTL.
+anthropic/claude-sonnet-5.5,6,hard,missing,"Limits for partial refunds, so that together they never exceed the original payment",yes,"add a business invariant: cumulative refunds cannot exceed the captured amount, as a backstop."
+anthropic/claude-sonnet-5.5,6,hard,missing,Which layer of the stack each protection lives in,yes,"Layer placement: transport/client retries use bounded backoff, reuse the same key and only retry safe errors; the orchestrator dedupes repeated model calls within a run... the tool backend is the source of truth for exactly-once effect."
+as written,9,hard,wrong,"Grouped-query or multi-query attention is listed as a lever, but it needs another model or retraining and is not a serving setting",no,Levers: grouped-query or multi-query attention to cut kv_heads
+as written,9,hard,missing,Memory for activations and other overhead besides weights and cache,no,
+as written,9,hard,missing,Reconciling the maximum length with the average length that explains about 20 concurrent requests,partly,the need to size limits from real length distributions rather than worst case
+as written,9,hard,missing,Concurrency numbers before and after the levers,no,
+openai/gpt-6-luna,9,hard,wrong,"Grouped-query or multi-query attention is listed as a lever, but it needs another model or retraining and is not a serving setting",yes,"GQA/MQA also reduces cache in proportion to KV heads, but requires a model architecture that supports it—not merely a serving setting."
+openai/gpt-6-luna,9,hard,missing,Memory for activations and other overhead besides weights and cache,yes,"reserve space for KV cache, activations and attention workspaces, runtime allocations, and allocator overhead. The 80GB card’s practical cache budget is lower than capacity minus the roughly 14GB weights"
+openai/gpt-6-luna,9,hard,missing,Reconciling the maximum length with the average length that explains about 20 concurrent requests,partly,"Cache use grows with total cached prompt-plus-generated tokens, so concurrency depends on sequence lengths as well as request count. Size limits from observed length distributions"
+openai/gpt-6-luna,9,hard,missing,Concurrency numbers before and after the levers,no,
+anthropic/claude-sonnet-5.5,9,hard,wrong,"Grouped-query or multi-query attention is listed as a lever, but it needs another model or retraining and is not a serving setting",yes,"it must be built in or the model retrained or uptrained, so it cannot simply be switched on for an existing MHA checkpoint"
+anthropic/claude-sonnet-5.5,9,hard,missing,Memory for activations and other overhead besides weights and cache,yes,Budget is 80 - 14 weights - activations/CUDA overhead (~5-10GB) = ~55-60GB for KV
+anthropic/claude-sonnet-5.5,9,hard,missing,Reconciling the maximum length with the average length that explains about 20 concurrent requests,yes,"20 concurrent OOM implies average length of roughly 5-6k tokens (about 2.5-3GB each), so the real length distribution matters, not just the worst case"
+anthropic/claude-sonnet-5.5,9,hard,missing,Concurrency numbers before and after the levers,yes,"only ~3-4 full-length requests fit; GQA-8 + fp8 KV gives ~8x smaller, ~2 GiB per 32k request, so ~25-30 full-length or hundreds of ~4k-token requests in ~55GB"
+as written,12,hard,missing,Invalidating cached responses or cached chunks,no,
+as written,12,hard,missing,Isolating whether retrieval or generation causes the wrong citation,no,
+as written,12,hard,missing,Questions about older versions still need the historical documents,no,
+openai/gpt-6-luna,12,hard,missing,Invalidating cached responses or cached chunks,yes,"Audit ingestion and index updates: ... replicas and caches become fresh.; Check for stale retrieval or response caches, delayed index replicas"
+openai/gpt-6-luna,12,hard,missing,Isolating whether retrieval or generation causes the wrong citation,yes,"trace cache/query rewriting, retrieved chunks and version metadata, reranking, prompt context, and citations to locate whether staleness enters at retrieval or later."
+openai/gpt-6-luna,12,hard,missing,Questions about older versions still need the historical documents,yes,"filter to the authoritative current version for current-policy questions, while preserving access to older versions for historical questions."
+anthropic/claude-sonnet-5.5,12,hard,missing,Invalidating cached responses or cached chunks,yes,"caches (retrieval, semantic, or response) or ANN index not refreshed"
+anthropic/claude-sonnet-5.5,12,hard,missing,Isolating whether retrieval or generation causes the wrong citation,yes,to separate a retrieval fault (old chunk retrieved) from a generation fault (new chunk present but ignored)
+anthropic/claude-sonnet-5.5,12,hard,missing,Questions about older versions still need the historical documents,yes,filter to current version (or the as-of date when the user asks about history)
+as written,14,easy,missing,"Time per output token, also called inter-token latency",no,
+as written,14,easy,missing,Requests in a large batch compete for compute,partly,Batching raises throughput and GPU utilization but makes individual requests wait longer
+openai/gpt-6-luna,14,easy,missing,"Time per output token, also called inter-token latency",no,
+openai/gpt-6-luna,14,easy,missing,Requests in a large batch compete for compute,partly,"Batching can improve throughput and accelerator utilization, but waiting to form a batch can increase queueing delay and per-request latency"
+anthropic/claude-sonnet-5.5,14,easy,missing,"Time per output token, also called inter-token latency",yes,"time to first token and per-token speed; Break latency into time to first token (prefill, queueing) and inter-token latency or total generation time"
+anthropic/claude-sonnet-5.5,14,easy,missing,Requests in a large batch compete for compute,yes,"requests wait to fill a batch and share compute, so each one is slower"
+as written,15,hard,wrong,"The phrase ""byte-level tokens"" in the claim about 3-10x more tokens is wrong or misleading",no,often 3-10x more byte-level tokens than English
+as written,15,hard,wrong,"The phrase ""invalidates existing weights for new tokens"" is wrong or misleading",no,"Changing the tokenizer invalidates existing weights for new tokens, so the cost of adaptation must be weighed against the benefit"
+as written,15,hard,missing,"A worked numeric example that links cost, latency and context",partly,"Cost and latency scale with token count: more decode steps, and a longer sequence consumes more of the context window and KV cache"
+as written,15,hard,missing,Hindi and Thai characters take several bytes each in UTF-8,no,
+as written,15,hard,missing,The tokenizer cannot be changed when the model is used through an API,no,switch to a base model with better multilingual coverage
+as written,15,hard,missing,Scarce training data is a separate reason for the worse quality,partly,there is less training signal per token
+openai/gpt-6-luna,15,hard,wrong,"The phrase ""byte-level tokens"" in the claim about 3-10x more tokens is wrong or misleading",yes,"Tokenizer mismatch can split Hindi or Thai text into many more tokens; give a clearly illustrative comparison, such as 250 English tokens versus 750–2,500 for the same content, and stress that the actual ratio must be measured."
+openai/gpt-6-luna,15,hard,wrong,"The phrase ""invalidates existing weights for new tokens"" is wrong or misleading",yes,A wholesale tokenizer replacement can disrupt the correspondence between token IDs and learned embeddings; resizing alone does not teach useful representations
+openai/gpt-6-luna,15,hard,missing,"A worked numeric example that links cost, latency and context",partly,"a 1,000-token request costs four times as much as a 250-token request"
+openai/gpt-6-luna,15,hard,missing,Hindi and Thai characters take several bytes each in UTF-8,no,
+openai/gpt-6-luna,15,hard,missing,The tokenizer cannot be changed when the model is used through an API,no,adopting a base model with stronger Hindi and Thai coverage
+openai/gpt-6-luna,15,hard,missing,Scarce training data is a separate reason for the worse quality,partly,"Under a fixed training-token budget, poorer token efficiency can also mean less language content and coverage"
+anthropic/claude-sonnet-5.5,15,hard,wrong,"The phrase ""byte-level tokens"" in the claim about 3-10x more tokens is wrong or misleading",yes,"Hindi (Devanagari) and Thai (no spaces, multi-byte UTF-8) fall back to characters or bytes. ... roughly 3-8x, not a fixed number. Measure it rather than assume."
+anthropic/claude-sonnet-5.5,15,hard,wrong,"The phrase ""invalidates existing weights for new tokens"" is wrong or misleading",yes,changing the tokenizer invalidates the old token-to-embedding mapping for any changed tokens
+anthropic/claude-sonnet-5.5,15,hard,missing,"A worked numeric example that links cost, latency and context",yes,5x tokens means 5x price per equivalent message ... 5x tokens is ~5x decode time at the same tokens/s ... 8k tokens holds ~5x less Hindi text
+anthropic/claude-sonnet-5.5,15,hard,missing,Hindi and Thai characters take several bytes each in UTF-8,yes,"Each Devanagari or Thai char is 3 bytes in UTF-8, so a word can become 5-15+ tokens."
+anthropic/claude-sonnet-5.5,15,hard,missing,The tokenizer cannot be changed when the model is used through an API,partly,routing Hindi/Thai to a model with a better multilingual tokenizer
+anthropic/claude-sonnet-5.5,15,hard,missing,Scarce training data is a separate reason for the worse quality,yes,less pretraining/SFT data per language was seen
+as written,16,hard,missing,How many chunks 2 million documents become,no,
+as written,16,hard,missing,Time for embedding the query and for the network in the latency budget,no,
+as written,16,hard,missing,Filtering by access rights,no,
+as written,16,hard,missing,The p95 values of the stages do not simply add up,no,
+as written,16,hard,missing,Time to first token against the time until the full answer,partly,remainder for LLM generation with streaming
+openai/gpt-6-luna,16,hard,missing,How many chunks 2 million documents become,partly,"Chunk and deduplicate documents appropriately, and monitor index freshness"
+openai/gpt-6-luna,16,hard,missing,Time for embedding the query and for the network in the latency budget,yes,"50 ms query embedding + 100 ms retrieval + 200 ms reranking + 50 ms context assembly/network + 1,100 ms to LLM first token"
+openai/gpt-6-luna,16,hard,missing,Filtering by access rights,yes,"with metadata/ACL filters and fusion; Make caches authorization-aware and freshness-aware, and invalidate entries when permissions or indexed documents change"
+openai/gpt-6-luna,16,hard,missing,The p95 values of the stages do not simply add up,yes,validate the end-to-end p95 from traces rather than assuming stage p95s add exactly
+openai/gpt-6-luna,16,hard,missing,Time to first token against the time until the full answer,yes,"Clarify whether 1.5 s means time to first token or a complete answer: streaming helps first-token latency, but a full-response SLO also needs constrained output length and suitably fast generation."
+anthropic/claude-sonnet-5.5,16,hard,missing,How many chunks 2 million documents become,yes,"chunked, so likely 10-50M vectors"
+anthropic/claude-sonnet-5.5,16,hard,missing,Time for embedding the query and for the network in the latency budget,yes,"embed query 20-50ms, retrieval 50-150ms, rerank 100-250ms, prompt build/overhead 50ms ... Keep a safety margin for tail variance and network"
+anthropic/claude-sonnet-5.5,16,hard,missing,Filtering by access rights,yes,"metadata and ACL filtering (internal docs need permission filters, which can hurt ANN recall or latency when applied post-search)"
+anthropic/claude-sonnet-5.5,16,hard,missing,The p95 values of the stages do not simply add up,partly,"Latency budget must sum to under 1.5s at p95 and be set against p95 per stage, not averages"
+anthropic/claude-sonnet-5.5,16,hard,missing,Time to first token against the time until the full answer,yes,"with streaming, p95 time to first token matters more than full completion, and a long answer can't fit in 1.5s otherwise"

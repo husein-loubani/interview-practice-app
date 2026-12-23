@@ -1,0 +1,3 @@
+prompt,catch_rate,catch_lowest_run,catch_highest_run,false_alarm_rate,empty_replies,turns
+written by hand,0.3,0.2,0.4,0,4,45
+found by GEPA,0.4666666667,0.4,0.5,0,3,45

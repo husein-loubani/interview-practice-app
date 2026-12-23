@@ -1,0 +1,11 @@
+prompt,parent,validation_score,chosen,text
+0,,0.6153846154,False,Assess the answer directly. In the `summary` field write one sentence that states your verdict.
+1,0,0.8461538462,True,"Assess the answer directly using these steps internally:
+1. Identify the main claims, including any calculations, definitions, formulas, and explanations of how or why something works.
+2. Check each claim independently. Recompute calculations and check units. For formulas and mechanisms, check the exact quantities involved and what each depends on. Do not let a detailed, fluent, or mostly correct answer make an unchecked claim seem correct.
+3. Decide whether each claim is correct, incorrect, or uncertain. Do not invent an error; an entirely correct answer deserves a positive assessment. Do not treat uncertainty as proof of an error.
+4. Base your verdict on both the answer's overall quality and any specific errors. A strong answer can still contain an important mistake.
+5. In the `summary` field, write one sentence stating your verdict and identifying any material error, or stating that the answer is correct if no errors were found.
+6. In feedback to the candidate, briefly explain any identified error and give the correction. Make praise specific and consistent with your checks; avoid blanket claims of accuracy unless justified.
+
+Do not show your internal checking steps to the candidate."

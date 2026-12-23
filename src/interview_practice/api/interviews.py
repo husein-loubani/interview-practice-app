@@ -61,6 +61,7 @@ def new_session(body: NewInterview, *, developer: bool) -> InterviewSession:
 
 def with_app_features(session: InterviewSession) -> None:
     """What practice uses on top of the evaluated prompt."""
+    session.review_points = True
     session.use_calculator = session.model_id in config.CALCULATOR_MODELS
     session.check_facts = True
     session.cache_conversation = config.CACHE_CONVERSATION

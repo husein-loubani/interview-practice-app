@@ -12,6 +12,7 @@ const IDLE: Task = {};
 export const STAGES: Record<string, string> = {
   checking_documents: "Checking the text you pasted",
   writing_questions: "Writing your questions",
+  reviewing_points: "Checking the scoring notes",
   opening: "Your interviewer is joining",
   reading: "Reading your message",
   assessing: "Assessing your answer",

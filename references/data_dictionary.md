@@ -4,7 +4,7 @@ Every tracked file of the evaluation, every column of every results table, and e
 
 ## Evaluation inputs (`data/eval/`, tracked)
 
-All files are written by hand, except the generated questions in `question_check.csv` and the interviewer replies in `calibration_scores.csv`. None comes from an external dataset.
+All files are written by hand, except the generated questions in `question_check.csv`, the interviewer replies in `calibration_scores.csv` and the files of the simulated interviews. None comes from an external dataset.
 
 ### `cases.jsonl`: 56 feedback cases, one JSON object per line
 
@@ -92,6 +92,18 @@ Two questions for a junior and two for a senior in each of four tracks, as Sonne
 
 `human_overall` (1 to 5) and `note` are the person's. The scores of the models are not shown.
 
+### `point_remarks.csv`: what the person's notes say is missing or wrong
+
+The `note` column of `question_check.csv` split into 34 single remarks. `sample_id` joins the two files, `kind` is `missing` or `wrong`, `remark` is the point.
+
+### `simulated_interviews.csv`, `simulated_notes.csv`: eight interviews with simulated candidates
+
+One row per message, with the local model as the candidate: `candidate` (the kind of person it plays), `message`, `speaker`, `kind` (`not sent` when the app asked for another message), `text`, `overall` and `assessment` (JSON). The interviews were run before the two fixes. A language model read them and wrote the notes: `problem`, `kind` and the `action` taken.
+
+### `junior_key_points.csv`: the 12 scored junior answers of those interviews under three lists of key points
+
+`key_points` (`as written`, `second look`, `second look, shorter list`), `overall`, the number of `gaps` and `errors` the interviewer listed, and `required_points` in the list. Each answer was scored once per list. The app uses `second look`; the shorter list was tried and dropped.
+
 ## Metric columns shared by several tables
 
 | Column | Meaning |
@@ -149,9 +161,12 @@ Two questions for a junior and two for a senior in each of four tracks, as Sonne
 | `fact_lookup_answers.csv` (`facts`) | one per interviewer, answer and arm | `outcome` (`no correction`, `corrected`, `not sure`, `failed`), `overall`, `caught` |
 | `calculator.csv`, `calculator_hard_cases.csv` (`calculator`) | Luna without and with the calculator, 40 flawed and strong cases, 3 repeats | shared metric columns; catch rate per kind of flawed answer |
 | `calculator_wrong_numbers.csv` (`calculator`) | one per arm and answer with a wrong number | `caught` and `calculated` (repeats in which the error was caught, and in which Luna used the calculator), `repeats` |
-| `prompt_search.csv` (`prompt_search`), not written yet: the run was stopped before its final test | one per prompt GEPA scored on the validation questions | `parent`, `validation_score`, `chosen`, `text` |
-| `prompt_search_test.csv` (`prompt_search`), not written yet | the hand-written prompt and GEPA's on the four unseen questions, 3 repeats | `catch_rate`, `catch_lowest_run`, `catch_highest_run`, `false_alarm_rate`, `empty_replies`, `turns` |
+| `prompt_search.csv` (`prompt_search`) | one per prompt GEPA scored on the validation questions | `parent`, `validation_score`, `chosen`, `text` |
+| `prompt_search_test.csv` (`prompt_search`) | the hand-written prompt and GEPA's on the four unseen questions, 3 repeats | `catch_rate`, `catch_lowest_run`, `catch_highest_run`, `false_alarm_rate`, `empty_replies`, `turns` |
 | `question_check.csv`, `question_check_test.csv`, `strong_answers.csv`, `strong_answers_closer.csv` (`hand_checks`) | from the two sheets a person filled in | share of right and complete key points and the perceived level, per level asked for; the one-sided Mann-Whitney p-value for "senior looks harder"; each interviewer's mean score next to the person's, with the rank correlation (empty for one that gives every answer the same score); on how many answers each of Sonnet and Sol is closer to the person, the ties, and the p-value of a two-sided sign test |
+| `key_points.csv` (`key_points`) | the points as written, and after a second look by Luna and by Sonnet | `missing`, `wrong` (remarks of the person), `missing_added`, `missing_partly`, `wrong_fixed`, `questions_complete` (nothing left to add), `claims_judged_wrong`, mean `key_points` and `extra_points`, `cost_per_question`. Sonnet is the judge |
+| `key_points_versions.csv`, `key_points_remarks.csv` (`key_points`) | one per question and version; one per remark and version | the points themselves; `status` (`yes`, `partly`, `no`) with the words it rests on |
+| `key_points_scores.csv`, `key_points_strong_answers.csv` (`key_points`) | Sonnet's scores with the points as written (three repeats) and after the second look (one) | mean score per kind of answer and how many moved by a point; for strong answers the distance from the person's scores |
 | `cost_latency.csv` | one per model | `cost_per_turn`, `latency_s`, `cost_of_a_10_question_interview` |
 
 ## Reports (`reports/`, tracked)

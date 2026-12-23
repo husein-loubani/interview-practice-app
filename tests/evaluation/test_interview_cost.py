@@ -14,6 +14,7 @@ from interview_practice.evaluation.interview_cost import (
 )
 from tests.conftest import fake_result
 from tests.test_interview import assessment, question_set
+from tests.test_keypoints import reviewed
 
 REPORT = {
     "overall": 1,
@@ -29,6 +30,7 @@ def scripted(turns):
     record = [("record_assessment", assessment(3))]
     return [
         question_set("A?", "B?"),
+        *(reviewed("checked", cost=0.005) for _ in range(2)),
         fake_result("Hello", cost=0.01),
         *[
             item
@@ -46,12 +48,13 @@ def test_an_interview_is_priced_call_by_call(make_backend, marked):
     calls = run_interview(cases, backend, run=0, cache_conversation=marked)
     assert list(calls["step"]) == [
         "questions",
+        *["key points"] * 2,
         "opening",
         *["answer 1"] * 2,
         *["answer 2"] * 2,
         "report",
     ]
-    assert calls["cost_usd"].sum() == pytest.approx(0.16)
+    assert calls["cost_usd"].sum() == pytest.approx(0.17)
     last_turn = backend.requests[-2]["messages"]
     marks = [m["role"] for m in last_turn if isinstance(m["content"], list)]
     assert marks == (["system", "user"] if marked else ["system"])
@@ -65,7 +68,7 @@ def test_every_run_has_a_code_the_provider_has_not_seen(make_backend):
     for run in range(config.PRICE_RUNS):
         backend = make_backend(scripted(2))
         run_interview(cases, backend, run=run, cache_conversation=False)
-        prompts.add(backend.requests[1]["messages"][0]["content"][0]["text"])
+        prompts.add(backend.requests[3]["messages"][0]["content"][0]["text"])
     assert len(prompts) == config.PRICE_RUNS
 
 

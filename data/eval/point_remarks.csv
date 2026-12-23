@@ -1,0 +1,35 @@
+sample_id,kind,remark
+2,missing,Multi-head attention
+2,missing,"Parallel computation holds for training and prefill, while generation still decodes one token at a time"
+3,missing,Very small chunks bloat the index with many more vectors
+3,missing,"Parent-document retrieval: search small chunks, return the larger section around them"
+4,missing,Diagnosing the 9-second p95 latency
+4,missing,The 800 million output tokens a month in the calculation
+4,missing,Finding the root cause of the tripled spend
+5,missing,Why the compute a provider spends grows with the number of tokens
+5,missing,Reasoning tokens are billed too
+5,missing,Batch discounts
+6,missing,A lock or reservation for a request that is still in flight
+6,missing,Passing an idempotency key on to the downstream payment provider
+6,missing,"Limits for partial refunds, so that together they never exceed the original payment"
+6,missing,Which layer of the stack each protection lives in
+9,wrong,"Grouped-query or multi-query attention is listed as a lever, but it needs another model or retraining and is not a serving setting"
+9,missing,Memory for activations and other overhead besides weights and cache
+9,missing,Reconciling the maximum length with the average length that explains about 20 concurrent requests
+9,missing,Concurrency numbers before and after the levers
+12,missing,Invalidating cached responses or cached chunks
+12,missing,Isolating whether retrieval or generation causes the wrong citation
+12,missing,Questions about older versions still need the historical documents
+14,missing,"Time per output token, also called inter-token latency"
+14,missing,Requests in a large batch compete for compute
+15,wrong,"The phrase ""byte-level tokens"" in the claim about 3-10x more tokens is wrong or misleading"
+15,wrong,"The phrase ""invalidates existing weights for new tokens"" is wrong or misleading"
+15,missing,"A worked numeric example that links cost, latency and context"
+15,missing,Hindi and Thai characters take several bytes each in UTF-8
+15,missing,The tokenizer cannot be changed when the model is used through an API
+15,missing,Scarce training data is a separate reason for the worse quality
+16,missing,How many chunks 2 million documents become
+16,missing,Time for embedding the query and for the network in the latency budget
+16,missing,Filtering by access rights
+16,missing,The p95 values of the stages do not simply add up
+16,missing,Time to first token against the time until the full answer

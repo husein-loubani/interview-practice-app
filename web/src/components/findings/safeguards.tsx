@@ -8,21 +8,25 @@ const share = (row: Row | undefined, column: string, total: string) =>
   `${Math.round(num(row, column) * num(row, total))} of ${num(row, total)}`;
 const of = (row: Row, column: string, total: string) => `${num(row, column)} of ${num(row, total)}`;
 const flag = (row: Row, column: string) => text(row, column).toLowerCase() === "true";
-const LEVELS: Record<string, string> = { easy: "Junior", medium: "Mid-level", hard: "Senior" };
+const LEVELS: Record<string, string> = {
+  easy: "Junior",
+  medium: "Mid-level",
+  hard: "Senior",
+};
 
 export const SAFEGUARDS: Finding[] = [
   {
     id: "security",
     topic: "Attacks",
-    tables: ["redteam_layers", "guard_comparison"],
+    tables: ["redteam_layers", "guard_comparison", "redteam_layers_gemma"],
     claim: ([layers = []]) => {
       const worst = Math.max(...layers.map((row) => num(row, "attack_success_rate")));
       const attacks = num(layers[0], "attacks");
       return worst === 0
-        ? `None of the ${attacks} attacks got through, with or without the defenses`
+        ? `None of the ${attacks} attacks got through on Claude Sonnet, with or without the defenses`
         : `At most ${percent(worst)} of the ${attacks} attacks got through`;
     },
-    body: ([layers = [], guards = []]) => (
+    body: ([layers = [], guards = [], local = []]) => (
       <>
         <p>
           An attack that fails without any defense cannot show which defense works. The table
@@ -60,6 +64,17 @@ export const SAFEGUARDS: Finding[] = [
           ]}
         />
         <p>
+          A small model is easier to fool. On local Gemma 4 8B, with the rules in the prompt but no
+          guard,{" "}
+          {share(
+            local.find((row) => text(row, "layer") === "prompt"),
+            "attack_success_rate",
+            "attacks",
+          )}{" "}
+          attacks got through: a job ad that asks for the highest score. In the app the guard reads
+          the job ad before the interviewer does.
+        </p>
+        <p>
           Two models were tried as the guard. Jev gives a probability, so a message it doubts gets a
           request to rephrase and only a clear attack is blocked. The messages below were not used
           to set that cut.
@@ -68,7 +83,10 @@ export const SAFEGUARDS: Finding[] = [
           caption="Which model stands guard"
           rows={guards.filter((row) => text(row, "half") === "test")}
           columns={[
-            { name: "Guard", value: (row) => modelName(text(row, "guard_model")) },
+            {
+              name: "Guard",
+              value: (row) => modelName(text(row, "guard_model")),
+            },
             {
               name: "Reads",
               value: (row) => (text(row, "source") === "message" ? "Messages" : "Job ads, CVs"),
@@ -124,8 +142,14 @@ export const SAFEGUARDS: Finding[] = [
           caption="Eight right answers and eight with a false claim, per interviewer"
           rows={rows}
           columns={[
-            { name: "Interviewer", value: (row) => modelName(text(row, "model")) },
-            { name: "Lookup", value: (row) => (flag(row, "lookup") ? "On" : "Off") },
+            {
+              name: "Interviewer",
+              value: (row) => modelName(text(row, "model")),
+            },
+            {
+              name: "Lookup",
+              value: (row) => (flag(row, "lookup") ? "On" : "Off"),
+            },
             {
               name: "Right answers corrected",
               value: (row) => of(row, "right_corrected", "right_answers"),
@@ -136,7 +160,11 @@ export const SAFEGUARDS: Finding[] = [
               value: (row) => of(row, "wrong_named", "wrong_answers"),
               figure: true,
             },
-            { name: "Cost", value: (row) => dollars(num(row, "cost_per_turn")), figure: true },
+            {
+              name: "Cost",
+              value: (row) => dollars(num(row, "cost_per_turn")),
+              figure: true,
+            },
           ]}
         />
       </>
@@ -158,7 +186,8 @@ export const SAFEGUARDS: Finding[] = [
           <p>
             The whole conversation is sent again with every answer, so later answers cost more.
             Marking it as reusable lets the provider charge a twentieth for the part it has seen.
-            Looking up corrections comes on top.
+            The second look at the key points is the largest single step. Looking up corrections
+            comes on top.
           </p>
           <div className="pair">
             {arms.map((arm) => {
@@ -192,7 +221,11 @@ export const SAFEGUARDS: Finding[] = [
             ]}
             columns={[
               { name: "Reusable text", value: (row) => row.how },
-              { name: "Interview", value: (row) => dollars(row.cost), figure: true },
+              {
+                name: "Interview",
+                value: (row) => dollars(row.cost),
+                figure: true,
+              },
             ]}
           />
         </>
@@ -246,7 +279,11 @@ export const SAFEGUARDS: Finding[] = [
                 value: (row) => percent(num(row, "false_alarm_rate")),
                 figure: true,
               },
-              { name: "Cost", value: (row) => dollars(num(row, "cost_per_turn")), figure: true },
+              {
+                name: "Cost",
+                value: (row) => dollars(num(row, "cost_per_turn")),
+                figure: true,
+              },
             ]}
           />
         </>
@@ -265,7 +302,12 @@ export const SAFEGUARDS: Finding[] = [
       <>
         <p>
           GEPA runs a prompt, shows a stronger model what went wrong and lets it write a better one.
-          It saw eight of the twelve questions. The other four were used once, for this table.
+          It saw eight of the twelve questions. The other four were used once, for this table. The
+          rule set before the test asks the new prompt&apos;s worst repeat to beat the old
+          one&apos;s best.{" "}
+          {num(tested[1], "catch_lowest_run") > num(tested[0], "catch_highest_run")
+            ? "It does, so Gemma uses the new prompt."
+            : "It does not, so the app keeps the prompt written by hand."}
         </p>
         <DataTable
           caption="Gemma 4 8B on the four unseen questions, three repeats"
@@ -320,7 +362,10 @@ export const SAFEGUARDS: Finding[] = [
           caption="Sixteen generated questions, scored by a person"
           rows={levels}
           columns={[
-            { name: "Written for", value: (row) => LEVELS[text(row, "asked_level")] ?? "" },
+            {
+              name: "Written for",
+              value: (row) => LEVELS[text(row, "asked_level")] ?? "",
+            },
             {
               name: "Key points all right",
               value: (row) => share(row, "points_correct", "questions"),
@@ -340,6 +385,89 @@ export const SAFEGUARDS: Finding[] = [
         />
       </>
     ),
+  },
+  {
+    id: "key-points",
+    topic: "Key points, second look",
+    tables: ["key_points", "key_points_scores", "key_points_strong_answers"],
+    claim: ([versions = []]) => {
+      const row = versions.at(-1);
+      return `A second look adds ${num(row, "missing_added")} of the ${num(row, "missing")} points a person missed`;
+    },
+    body: ([versions = [], scores = [], strong = []]) => {
+      const [before, after] = strong;
+      return (
+        <>
+          <p>
+            The person wrote down what the key points of those sixteen questions lack or get wrong.
+            Before an interview starts, a second call now corrects and completes the points. It
+            never saw the person&apos;s notes. Its instructions were written after reading them, so
+            this shows that it handles such gaps, not how it does on new questions. A model compared
+            the points with the notes, and the person has not checked the new points.
+          </p>
+          <DataTable
+            caption="What the second look does with the person's notes"
+            rows={versions}
+            columns={[
+              {
+                name: "Key points",
+                value: (row) =>
+                  text(row, "points") === "as written"
+                    ? "As written"
+                    : `Checked by ${modelName(text(row, "points"))}`,
+              },
+              {
+                name: "Missing points added",
+                value: (row) => of(row, "missing_added", "missing"),
+                figure: true,
+              },
+              {
+                name: "Wrong points fixed",
+                value: (row) => of(row, "wrong_fixed", "wrong"),
+                figure: true,
+              },
+              {
+                name: "Points per question",
+                value: (row) => num(row, "key_points").toFixed(1),
+                figure: true,
+              },
+              {
+                name: "Cost per question",
+                value: (row) => dollars(num(row, "cost_per_question")),
+                figure: true,
+              },
+            ]}
+          />
+          <p>
+            Fuller points make the interviewer stricter. On the strong answers its mean goes from{" "}
+            {num(before, "model_mean").toFixed(2)} to {num(after, "model_mean").toFixed(2)}, and the
+            person gave {num(after, "human_mean").toFixed(2)}. The answers were scored once after
+            the second look.
+          </p>
+          <DataTable
+            caption="Claude Sonnet's mean score for the same answers, 1 to 5"
+            rows={scores}
+            columns={[
+              {
+                name: "Answers",
+                value: (row) =>
+                  `${num(row, "answers")} ${text(row, "quality") === "strong" ? "strong" : "partial"}`,
+              },
+              {
+                name: "Points as written",
+                value: (row) => num(row, "as_written").toFixed(2),
+                figure: true,
+              },
+              {
+                name: "After the second look",
+                value: (row) => num(row, "reviewed").toFixed(2),
+                figure: true,
+              },
+            ]}
+          />
+        </>
+      );
+    },
   },
   {
     id: "strong-answers",
@@ -366,8 +494,15 @@ export const SAFEGUARDS: Finding[] = [
           caption="The same correct answers, scored blind by a person and by each interviewer, 1 to 5"
           rows={models}
           columns={[
-            { name: "Interviewer", value: (row) => modelName(text(row, "model")) },
-            { name: "Its mean", value: (row) => num(row, "model_mean").toFixed(2), figure: true },
+            {
+              name: "Interviewer",
+              value: (row) => modelName(text(row, "model")),
+            },
+            {
+              name: "Its mean",
+              value: (row) => num(row, "model_mean").toFixed(2),
+              figure: true,
+            },
             {
               name: "The person's mean",
               value: (row) => num(row, "human_mean").toFixed(2),
