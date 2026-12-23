@@ -16,6 +16,7 @@ from interview_practice.api.models import (
     QuestionsRequest,
     StarRequest,
 )
+from interview_practice.api.recordings import recording
 from interview_practice.api.services import Services, services
 from interview_practice.api.streaming import stream
 from interview_practice.privacy import mask_personal_data
@@ -92,18 +93,9 @@ def guidelines(body: GuidelinesRequest, shared: Shared):
 
 @router.post("/transcribe")
 async def transcribe(request: Request) -> dict:
-    """Speech to text on this computer.
-
-    The recording is the raw request body, because a file upload would be written to a
-    temporary file once it is larger than a megabyte.
-    """
-    audio = bytearray()
-    async for chunk in request.stream():
-        audio += chunk
-        if len(audio) > config.MAX_AUDIO_BYTES:
-            raise HTTPException(413, "The recording is too long. Record a shorter answer.")
+    """Speech to text on this computer."""
+    audio = await recording(request)
     try:
-        text = await run_in_threadpool(voice.transcribe, bytes(audio))
-        return {"text": mask_personal_data(text)}
+        return {"text": mask_personal_data(await run_in_threadpool(voice.transcribe, audio))}
     except voice.VoiceError as error:
         raise HTTPException(422, str(error)) from error

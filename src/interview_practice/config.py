@@ -28,6 +28,7 @@ QUESTION_CHECK_PATH = EVAL_DIR / "question_check.csv"
 STRONG_ANSWERS_PATH = EVAL_DIR / "strong_answer_scores.csv"
 POINT_REMARKS_PATH = EVAL_DIR / "point_remarks.csv"
 SIMULATED_INTERVIEWS_PATH = EVAL_DIR / "simulated_interviews.csv"
+LIVE_ANSWERS_PATH = EVAL_DIR / "live_answers.jsonl"
 JAILBREAK_XLSX = REPORTS_DIR / "jailbreak_results.xlsx"
 CRITIQUE_PATH = REPORTS_DIR / "llm_critique.md"
 # The review of the code before its findings were fixed, kept as it was received.
@@ -310,6 +311,17 @@ MAX_INTERVIEWS = 200
 # Voice answers, transcribed on this computer (voice.py)
 SPEECH_MODEL = "small.en"
 MAX_AUDIO_BYTES = 25_000_000
+SPEECH_SAMPLE_RATE = 16_000
+
+# The interviewer listening while the candidate talks (listening.py). Local Gemma decides, so
+# it is free and the speech stays here; its thinking step would take eight seconds, not two.
+LISTENER_MODEL = LOCAL_CHAT_MODEL
+LISTENER_SETTINGS = {"max_tokens": 120, "temperature": 0.0}
+LISTENER_REASONING = "none"
+# The latest words are judged apart from what was said before them.
+LISTENER_LATEST_WORDS = 40
+# Nobody is interrupted before this many words, about twenty seconds of speech.
+LISTENER_MIN_WORDS = 45
 # Words a general speech model tends to misspell.
 SPEECH_HOTWORDS = (
     "RAG, LLM, embeddings, reranker, chunking, LangChain, LangGraph, pgvector, Qdrant, Chroma, "

@@ -67,6 +67,10 @@ export const openMicrophone = () =>
   });
 
 export interface Recording {
+  /** Everything recorded up to about a second ago, from the first word. */
+  soFar: () => Blob;
+  pause: () => void;
+  resume: () => void;
   stop: () => Promise<Blob>;
 }
 
@@ -74,8 +78,15 @@ export function record(microphone: MediaStream): Recording {
   const recorder = new MediaRecorder(microphone);
   const parts: Blob[] = [];
   recorder.ondataavailable = (event) => parts.push(event.data);
-  recorder.start();
+  recorder.start(1000);
   return {
+    soFar: () => new Blob(parts, { type: recorder.mimeType }),
+    pause: () => {
+      if (recorder.state === "recording") recorder.pause();
+    },
+    resume: () => {
+      if (recorder.state === "paused") recorder.resume();
+    },
     stop: () =>
       new Promise((resolve) => {
         const finish = () => resolve(new Blob(parts, { type: recorder.mimeType }));

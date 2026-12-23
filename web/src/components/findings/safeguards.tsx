@@ -14,6 +14,13 @@ const LEVELS: Record<string, string> = {
   hard: "Senior",
 };
 
+const SPOKEN: Record<string, string> = {
+  steady: "Answers steadily",
+  "thinking aloud": "Hesitates, or tells a story that belongs to it",
+  "off topic": "Leaves the question",
+  "going round": "Repeats what they said",
+};
+
 export const SAFEGUARDS: Finding[] = [
   {
     id: "security",
@@ -381,6 +388,50 @@ export const SAFEGUARDS: Finding[] = [
               value: (row: Row) => text(row, `seen_as_${level}`),
               figure: true,
             })),
+          ]}
+        />
+      </>
+    ),
+  },
+  {
+    id: "live-call",
+    topic: "Cutting in during a call",
+    tables: ["live_interruptions"],
+    claim: ([rows = []]) => {
+      const unseen = rows.filter((row) => text(row, "half") === "test");
+      const cutIn = (due: boolean) =>
+        unseen
+          .filter((row) => (text(row, "label") !== "answering") === due)
+          .reduce(
+            (sum, row) => sum + (num(row, "cut_in") / num(row, "checks")) * num(row, "answers"),
+            0,
+          );
+      return `In a call, the interviewer stopped ${cutIn(true)} of 12 answers that had lost their way and ${cutIn(false)} of 12 good ones`;
+    },
+    body: ([rows = []]) => (
+      <>
+        <p>
+          While the candidate talks, a local model reads what was said so far and tells whether they
+          are answering, have left the question, or repeat themselves. Its instructions were written
+          on six questions. The table shows the other six, checked once the wording was fixed. The
+          answers were written for this test and are not recordings of people.
+        </p>
+        <DataTable
+          caption="Answers to questions the instructions were not written on"
+          rows={rows.filter((row) => text(row, "half") === "test")}
+          columns={[
+            { name: "What the candidate does", value: (row) => SPOKEN[text(row, "kind")] ?? "" },
+            {
+              name: "Interrupted",
+              value: (row) =>
+                `${(num(row, "cut_in") / num(row, "checks")) * num(row, "answers")} of ${num(row, "answers")}`,
+              figure: true,
+            },
+            {
+              name: "Time to decide",
+              value: (row) => `${num(row, "latency_s").toFixed(1)} s`,
+              figure: true,
+            },
           ]}
         />
       </>

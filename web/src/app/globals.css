@@ -815,6 +815,12 @@ details[open] > summary {
   text-align: left;
   overflow-wrap: anywhere;
 }
+.call-caption {
+  min-height: 6.4rem;
+}
+.call-caption[data-speaker="interviewer"] {
+  background: oklch(0.34 0.075 264);
+}
 .call-controls {
   justify-content: center;
 }

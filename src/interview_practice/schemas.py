@@ -83,6 +83,13 @@ class RemarkCheck(StrictModel):
     status: Literal["yes", "partly", "no"]
 
 
+class Listening(BaseModel):
+    """What a candidate is doing in the latest words of a spoken answer."""
+
+    latest: str
+    now: Literal["answering", "drifting", "repeating"]
+
+
 class PointVerdict(StrictModel):
     remarks: list[RemarkCheck] = Field(description="One entry per remark, in order.")
     wrong_points: list[str]

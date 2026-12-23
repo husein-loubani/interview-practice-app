@@ -5,7 +5,7 @@ import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react"
 import { DRAFT, TASK, sendAnswer } from "@/lib/interview";
 import { appendDraft, useStored } from "@/lib/store";
 import { STAGES, useTask } from "@/lib/tasks";
-import { useHandsFree, type Phase } from "@/lib/useHandsFree";
+import { useHandsFree, type Caption, type Phase } from "@/lib/useHandsFree";
 import { Portrait } from "./Portrait";
 import { capitalize } from "./ui";
 
@@ -19,6 +19,12 @@ const PHASES: Record<Phase, string> = {
   transcribing: "Writing down what you said…",
   done: "",
 };
+
+/** The end of a long text, so the caption keeps its height while someone talks. */
+function latest(text: string, words = 28): string {
+  const all = text.split(" ");
+  return all.length > words ? `… ${all.slice(-words).join(" ")}` : text;
+}
 
 function Clock() {
   const [seconds, setSeconds] = useState(0);
@@ -34,15 +40,17 @@ function Clock() {
 }
 
 /**
- * The interview as a call: the interviewer talks, listens, and can be interrupted.
+ * The interview as a call: the interviewer talks, listens, and either side can interrupt.
  *
  * What was heard is shown before it is sent, so a wrong transcript never gets scored unseen.
  */
 export function Call({
+  interview,
   persona,
   turn,
   onLeave,
 }: {
+  interview: string;
   persona: string;
   turn: { key: number; text: string };
   onLeave: (problem?: string) => void;
@@ -50,13 +58,14 @@ export function Call({
   const [draft] = useStored(DRAFT, "");
   const [attempt, setAttempt] = useState({ turn: turn.key, count: 0 });
   const [countdown, setCountdown] = useState<number | null>(null);
+  const [caption, setCaption] = useState<Caption | null>(null);
   const ring = useRef<HTMLSpanElement>(null);
   const task = useTask(TASK);
   const quiet = task.stage !== undefined || task.error !== undefined;
   const again = attempt.turn === turn.key ? attempt.count : 0;
 
   const phase = useHandsFree(
-    quiet ? null : { key: `${turn.key}:${again}`, text: again ? NOT_HEARD : turn.text },
+    quiet ? null : { interview, key: `${turn.key}:${again}`, text: again ? NOT_HEARD : turn.text },
     {
       onAnswer: (text) => {
         appendDraft(DRAFT, text);
@@ -64,6 +73,7 @@ export function Call({
         else setAttempt({ turn: turn.key, count: again + 1 });
       },
       onProblem: onLeave,
+      onCaption: setCaption,
       // Written straight to the element: twenty renders a second would be waste.
       onLevel: useCallback((level: number) => {
         if (ring.current) ring.current.style.opacity = String(0.3 + level * 0.7);
@@ -104,6 +114,11 @@ export function Call({
           <div className="call-heard">
             <span className="small">I heard</span>
             <p>{draft}</p>
+          </div>
+        ) : caption ? (
+          <div className="call-heard call-caption" data-speaker={caption.speaker}>
+            <span className="small">{caption.speaker === "candidate" ? "You" : "Interviewer"}</span>
+            <p>{caption.speaker === "candidate" ? latest(caption.text) : caption.text}</p>
           </div>
         ) : (
           phase === "listening" && (

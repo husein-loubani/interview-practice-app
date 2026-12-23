@@ -247,6 +247,7 @@ export function InterviewRoom({ interview, limit }: { interview: Interview; limi
       <div className="interview">
         <div className="stack-lg">
           <Call
+            interview={interview.id}
             persona={interview.persona}
             turn={{ key: messages.length, text: last.text }}
             onLeave={(problem) => {

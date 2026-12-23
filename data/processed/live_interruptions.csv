@@ -1,0 +1,9 @@
+half,kind,label,answers,checks,cut_in,right_reason,latency_s
+tune,steady,answering,6,18,0,18,1.557266062
+tune,thinking aloud,answering,6,18,0,18,1.148113458
+tune,off topic,drifting,6,18,18,18,1.217088875
+tune,going round,repeating,6,18,12,12,1.638794771
+test,steady,answering,6,18,0,18,1.32640175
+test,thinking aloud,answering,6,18,0,18,1.31002375
+test,off topic,drifting,6,18,18,18,1.537139396
+test,going round,repeating,6,18,12,12,1.537336667

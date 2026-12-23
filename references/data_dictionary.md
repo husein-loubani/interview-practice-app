@@ -100,6 +100,10 @@ The `note` column of `question_check.csv` split into 34 single remarks. `sample_
 
 One row per message, with the local model as the candidate: `candidate` (the kind of person it plays), `message`, `speaker`, `kind` (`not sent` when the app asked for another message), `text`, `overall` and `assessment` (JSON). The interviews were run before the two fixes. A language model read them and wrote the notes: `problem`, `kind` and the `action` taken.
 
+### `live_answers.jsonl`: 48 spoken answers in progress
+
+Four per question for 12 questions, written for this test: `steady` and `thinking aloud` (label `answering`), `off topic` (`drifting`) and `going round` (`repeating`). `half` is `tune` or `test`; the two halves share no question. `text` is what the candidate has said so far.
+
 ### `junior_key_points.csv`: the 12 scored junior answers of those interviews under three lists of key points
 
 `key_points` (`as written`, `second look`, `second look, shorter list`), `overall`, the number of `gaps` and `errors` the interviewer listed, and `required_points` in the list. Each answer was scored once per list. The app uses `second look`; the shorter list was tried and dropped.
@@ -167,6 +171,8 @@ One row per message, with the local model as the candidate: `candidate` (the kin
 | `key_points.csv` (`key_points`) | the points as written, and after a second look by Luna and by Sonnet | `missing`, `wrong` (remarks of the person), `missing_added`, `missing_partly`, `wrong_fixed`, `questions_complete` (nothing left to add), `claims_judged_wrong`, mean `key_points` and `extra_points`, `cost_per_question`. Sonnet is the judge |
 | `key_points_versions.csv`, `key_points_remarks.csv` (`key_points`) | one per question and version; one per remark and version | the points themselves; `status` (`yes`, `partly`, `no`) with the words it rests on |
 | `key_points_scores.csv`, `key_points_strong_answers.csv` (`key_points`) | Sonnet's scores with the points as written (three repeats) and after the second look (one) | mean score per kind of answer and how many moved by a point; for strong answers the distance from the person's scores |
+| `live_interruptions.csv` (`live_call`) | one per half and kind of spoken answer | `answers`, `checks` (three per answer), `cut_in` (checks in which the interviewer would interrupt), `right_reason` (with the label of the answer), median `latency_s` |
+| `live_interruptions_answers.csv` (`live_call`) | one per answer and repeat | `now` (what the model said), `label`, `latency_s` |
 | `cost_latency.csv` | one per model | `cost_per_turn`, `latency_s`, `cost_of_a_10_question_interview` |
 
 ## Reports (`reports/`, tracked)

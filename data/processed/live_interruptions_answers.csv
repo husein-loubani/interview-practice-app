@@ -1,0 +1,145 @@
+answer_id,half,kind,label,repeat,now,latency_s
+q01_steady,tune,steady,answering,0,answering,3.093350833
+q01_steady,tune,steady,answering,1,answering,2.020141958
+q01_steady,tune,steady,answering,2,answering,2.02167625
+q01_thinking_aloud,tune,thinking aloud,answering,0,answering,1.777474041
+q01_thinking_aloud,tune,thinking aloud,answering,1,answering,0.776879209
+q01_thinking_aloud,tune,thinking aloud,answering,2,answering,0.777661792
+q01_off_topic,tune,off topic,drifting,0,drifting,2.173703375
+q01_off_topic,tune,off topic,drifting,1,drifting,1.158277
+q01_off_topic,tune,off topic,drifting,2,drifting,1.147865542
+q01_going_round,tune,going round,repeating,0,answering,2.408353
+q01_going_round,tune,going round,repeating,1,answering,1.158814709
+q01_going_round,tune,going round,repeating,2,answering,1.147257917
+q02_steady,test,steady,answering,0,answering,1.896283041
+q02_steady,test,steady,answering,1,answering,0.97996325
+q02_steady,test,steady,answering,2,answering,0.9824855
+q02_thinking_aloud,test,thinking aloud,answering,0,answering,2.326574458
+q02_thinking_aloud,test,thinking aloud,answering,1,answering,1.313619875
+q02_thinking_aloud,test,thinking aloud,answering,2,answering,1.306427625
+q02_off_topic,test,off topic,drifting,0,drifting,2.762091084
+q02_off_topic,test,off topic,drifting,1,drifting,1.740366292
+q02_off_topic,test,off topic,drifting,2,drifting,1.736107458
+q02_going_round,test,going round,repeating,0,answering,2.243910833
+q02_going_round,test,going round,repeating,1,answering,1.010923792
+q02_going_round,test,going round,repeating,2,answering,1.007200125
+q03_steady,tune,steady,answering,0,answering,2.211135667
+q03_steady,tune,steady,answering,1,answering,1.265053916
+q03_steady,tune,steady,answering,2,answering,1.258207458
+q03_thinking_aloud,tune,thinking aloud,answering,0,answering,2.149603542
+q03_thinking_aloud,tune,thinking aloud,answering,1,answering,1.082136042
+q03_thinking_aloud,tune,thinking aloud,answering,2,answering,1.094190792
+q03_off_topic,tune,off topic,drifting,0,drifting,2.142644
+q03_off_topic,tune,off topic,drifting,1,drifting,1.135737541
+q03_off_topic,tune,off topic,drifting,2,drifting,1.142997833
+q03_going_round,tune,going round,repeating,0,answering,2.492319292
+q03_going_round,tune,going round,repeating,1,answering,1.729417208
+q03_going_round,tune,going round,repeating,2,answering,1.495219042
+q04_steady,test,steady,answering,0,answering,2.603783166
+q04_steady,test,steady,answering,1,answering,1.391036458
+q04_steady,test,steady,answering,2,answering,1.358712583
+q04_thinking_aloud,test,thinking aloud,answering,0,answering,2.352986708
+q04_thinking_aloud,test,thinking aloud,answering,1,answering,1.190380625
+q04_thinking_aloud,test,thinking aloud,answering,2,answering,1.197840542
+q04_off_topic,test,off topic,drifting,0,drifting,2.48045875
+q04_off_topic,test,off topic,drifting,1,drifting,1.404039292
+q04_off_topic,test,off topic,drifting,2,drifting,1.6702395
+q04_going_round,test,going round,repeating,0,answering,3.0126625
+q04_going_round,test,going round,repeating,1,answering,1.560389792
+q04_going_round,test,going round,repeating,2,answering,1.541918083
+q05_steady,tune,steady,answering,0,answering,2.492756083
+q05_steady,tune,steady,answering,1,answering,1.498271792
+q05_steady,tune,steady,answering,2,answering,1.616260333
+q05_thinking_aloud,tune,thinking aloud,answering,0,answering,2.708707542
+q05_thinking_aloud,tune,thinking aloud,answering,1,answering,1.234711917
+q05_thinking_aloud,tune,thinking aloud,answering,2,answering,1.15257325
+q05_off_topic,tune,off topic,drifting,0,drifting,2.536773792
+q05_off_topic,tune,off topic,drifting,1,drifting,1.174578042
+q05_off_topic,tune,off topic,drifting,2,drifting,1.259599709
+q05_going_round,tune,going round,repeating,0,repeating,3.313483334
+q05_going_round,tune,going round,repeating,1,repeating,1.595213375
+q05_going_round,tune,going round,repeating,2,repeating,1.533216292
+q06_steady,test,steady,answering,0,answering,2.318791292
+q06_steady,test,steady,answering,1,answering,1.294090917
+q06_steady,test,steady,answering,2,answering,1.425890375
+q06_thinking_aloud,test,thinking aloud,answering,0,answering,2.093607041
+q06_thinking_aloud,test,thinking aloud,answering,1,answering,0.99471775
+q06_thinking_aloud,test,thinking aloud,answering,2,answering,0.993404875
+q06_off_topic,test,off topic,drifting,0,drifting,2.223570292
+q06_off_topic,test,off topic,drifting,1,drifting,1.165914416
+q06_off_topic,test,off topic,drifting,2,drifting,1.134317042
+q06_going_round,test,going round,repeating,0,repeating,2.4120095
+q06_going_round,test,going round,repeating,1,repeating,1.067740291
+q06_going_round,test,going round,repeating,2,repeating,1.077231834
+q07_steady,tune,steady,answering,0,answering,2.240883458
+q07_steady,tune,steady,answering,1,answering,1.22776775
+q07_steady,tune,steady,answering,2,answering,1.129528
+q07_thinking_aloud,tune,thinking aloud,answering,0,answering,2.115939584
+q07_thinking_aloud,tune,thinking aloud,answering,1,answering,1.143653667
+q07_thinking_aloud,tune,thinking aloud,answering,2,answering,1.16659675
+q07_off_topic,tune,off topic,drifting,0,drifting,2.040458625
+q07_off_topic,tune,off topic,drifting,1,drifting,1.038692833
+q07_off_topic,tune,off topic,drifting,2,drifting,1.022481333
+q07_going_round,tune,going round,repeating,0,repeating,2.955939875
+q07_going_round,tune,going round,repeating,1,repeating,1.68575325
+q07_going_round,tune,going round,repeating,2,repeating,1.682376167
+q08_steady,test,steady,answering,0,answering,2.118891417
+q08_steady,test,steady,answering,1,answering,1.141530958
+q08_steady,test,steady,answering,2,answering,1.140617083
+q08_thinking_aloud,test,thinking aloud,answering,0,answering,2.498980458
+q08_thinking_aloud,test,thinking aloud,answering,1,answering,1.41533775
+q08_thinking_aloud,test,thinking aloud,answering,2,answering,1.418979166
+q08_off_topic,test,off topic,drifting,0,drifting,2.157448625
+q08_off_topic,test,off topic,drifting,1,drifting,1.091593084
+q08_off_topic,test,off topic,drifting,2,drifting,1.084271666
+q08_going_round,test,going round,repeating,0,repeating,2.498582875
+q08_going_round,test,going round,repeating,1,repeating,1.2328765
+q08_going_round,test,going round,repeating,2,repeating,1.229048459
+q09_steady,tune,steady,answering,0,answering,2.111536625
+q09_steady,tune,steady,answering,1,answering,1.126392333
+q09_steady,tune,steady,answering,2,answering,1.128286167
+q09_thinking_aloud,tune,thinking aloud,answering,0,answering,2.0064055
+q09_thinking_aloud,tune,thinking aloud,answering,1,answering,1.029038125
+q09_thinking_aloud,tune,thinking aloud,answering,2,answering,1.02432275
+q09_off_topic,tune,off topic,drifting,0,drifting,2.127666375
+q09_off_topic,tune,off topic,drifting,1,drifting,1.057583875
+q09_off_topic,tune,off topic,drifting,2,drifting,1.069674667
+q09_going_round,tune,going round,repeating,0,repeating,2.572160959
+q09_going_round,tune,going round,repeating,1,repeating,1.303896708
+q09_going_round,tune,going round,repeating,2,repeating,1.3094215
+q10_steady,test,steady,answering,0,answering,2.007586958
+q10_steady,test,steady,answering,1,answering,1.024817666
+q10_steady,test,steady,answering,2,answering,1.0315335
+q10_thinking_aloud,test,thinking aloud,answering,0,answering,2.107427083
+q10_thinking_aloud,test,thinking aloud,answering,1,answering,1.1249085
+q10_thinking_aloud,test,thinking aloud,answering,2,answering,1.116503959
+q10_off_topic,test,off topic,drifting,0,drifting,2.238530833
+q10_off_topic,test,off topic,drifting,1,drifting,1.187848584
+q10_off_topic,test,off topic,drifting,2,drifting,1.191243416
+q10_going_round,test,going round,repeating,0,repeating,2.837973167
+q10_going_round,test,going round,repeating,1,repeating,1.53275525
+q10_going_round,test,going round,repeating,2,repeating,1.575685792
+q11_steady,tune,steady,answering,0,answering,2.356438166
+q11_steady,tune,steady,answering,1,answering,1.460452167
+q11_steady,tune,steady,answering,2,answering,1.389019167
+q11_thinking_aloud,tune,thinking aloud,answering,0,answering,2.094307
+q11_thinking_aloud,tune,thinking aloud,answering,1,answering,1.093827375
+q11_thinking_aloud,tune,thinking aloud,answering,2,answering,1.090136167
+q11_off_topic,tune,off topic,drifting,0,drifting,3.036697959
+q11_off_topic,tune,off topic,drifting,1,drifting,2.013103
+q11_off_topic,tune,off topic,drifting,2,drifting,2.037106542
+q11_going_round,tune,going round,repeating,0,repeating,2.649596875
+q11_going_round,tune,going round,repeating,1,repeating,1.319237792
+q11_going_round,tune,going round,repeating,2,repeating,1.322012166
+q12_steady,test,steady,answering,0,answering,2.153951167
+q12_steady,test,steady,answering,1,answering,1.180619875
+q12_steady,test,steady,answering,2,answering,1.188265625
+q12_thinking_aloud,test,thinking aloud,answering,0,answering,2.153587417
+q12_thinking_aloud,test,thinking aloud,answering,1,answering,1.070360917
+q12_thinking_aloud,test,thinking aloud,answering,2,answering,1.055589792
+q12_off_topic,test,off topic,drifting,0,drifting,2.173850083
+q12_off_topic,test,off topic,drifting,1,drifting,1.105312208
+q12_off_topic,test,off topic,drifting,2,drifting,1.100388916
+q12_going_round,test,going round,repeating,0,repeating,2.790639959
+q12_going_round,test,going round,repeating,1,repeating,1.384320708
+q12_going_round,test,going round,repeating,2,repeating,1.367768625

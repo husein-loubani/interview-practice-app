@@ -7,10 +7,12 @@ from dataclasses import asdict
 from typing import Annotated
 
 import psycopg
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 
-from interview_practice import config, tracing
+from interview_practice import config, tracing, voice
 from interview_practice.api.models import NewAnswer, NewInterview
+from interview_practice.api.recordings import recording
 from interview_practice.api.services import Services, services
 from interview_practice.api.store import ConflictError, Interview
 from interview_practice.api.streaming import stream
@@ -27,6 +29,8 @@ from interview_practice.interview import (
     resume,
     submit_answer,
 )
+from interview_practice.listening import LiveAnswer, react, sentence_for
+from interview_practice.privacy import mask_personal_data
 from interview_practice.prompting import InterviewContext
 
 logger = logging.getLogger(__name__)
@@ -175,6 +179,37 @@ def answer(interview_id: str, body: NewAnswer, shared: Shared):
     return stream(
         lambda progress: interview.run_once(body.request_id, body.version, lambda: turn(progress))
     )
+
+
+def _listen(live: LiveAnswer, audio: bytes, finished: bool, question: str, shared) -> dict:
+    """What was heard, and whether the interviewer cuts in."""
+    # One check at a time. The last one waits, because its text is the answer.
+    if not live.lock.acquire(blocking=finished):
+        return {"text": None, "action": "wait", "say": None}
+    try:
+        live.hear(audio, finished=finished)
+        action = "wait" if finished else react(live, question, shared.backend)
+        text = mask_personal_data(live.text)
+    except voice.VoiceError as error:
+        raise HTTPException(422, str(error)) from error
+    finally:
+        live.lock.release()
+    return {"text": text, "action": action, "say": sentence_for(action, question)}
+
+
+@router.post("/interviews/{interview_id}/listen")
+async def listen(
+    interview_id: str, answer_id: str, finished: bool, request: Request, shared: Shared
+) -> dict:
+    """The recording of an answer so far, sent every few seconds of a call."""
+    interview = shared.interviews.get(interview_id)
+    session = interview.session
+    if session.status != "asking":
+        raise ConflictError(config.ENDED_MESSAGE)
+    question = session.questions[session.current].question
+    live = interview.live_answer(answer_id)
+    audio = await recording(request)
+    return await run_in_threadpool(_listen, live, audio, finished, question, shared)
 
 
 @router.post("/interviews/{interview_id}/end")

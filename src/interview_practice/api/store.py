@@ -17,6 +17,7 @@ from uuid import uuid4
 
 from interview_practice import config
 from interview_practice.interview import InterviewSession
+from interview_practice.listening import LiveAnswer
 
 
 class InterviewGoneError(LookupError):
@@ -45,6 +46,8 @@ class Interview:
     transcript: list[dict] = field(default_factory=list)
     report: dict | None = None
     touched: float = field(default_factory=time.monotonic)
+    # The answer being spoken in a call, under the id the browser gave it.
+    _live: tuple[str, LiveAnswer] | None = None
     _results: dict[str, dict] = field(default_factory=dict)
     _running: str | None = None
     _changed: threading.Condition = field(default_factory=threading.Condition)
@@ -55,6 +58,13 @@ class Interview:
         if self.report and self.report["answers"] == len(self.session.assessments):
             return self.report
         return None
+
+    def live_answer(self, answer_id: str) -> LiveAnswer:
+        """The spoken answer with this id; a new id starts a new one and drops the last."""
+        with self._changed:
+            if self._live is None or self._live[0] != answer_id:
+                self._live = (answer_id, LiveAnswer())
+            return self._live[1]
 
     def run_alone(self, work: Callable[[], dict]) -> dict:
         """A quick change that must not happen while an answer is being assessed."""

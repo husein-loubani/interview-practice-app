@@ -8,6 +8,8 @@ Data: no external dataset. The evaluation uses 56 hand-written feedback cases (1
 
 ![A spoken interview: the interviewer waits for the answer](reports/screenshots/call.jpg)
 
+![The interviewer cuts in when the candidate leaves the question](reports/screenshots/call_interrupted.jpg)
+
 ---
 
 ## Result
@@ -62,6 +64,8 @@ The targets were fixed before the runs: at least 90% of planted errors caught, a
 
 Fuller points also make the interviewer stricter. On the strong answers Sonnet's mean goes from 4.31 to 3.60, against 3.80 from me, and its typical distance from my score from 0.64 to 0.47. That is one run on 15 answers, so it shows a direction and no more.
 
+**Cutting in during a call:** on six questions its instructions were not written on, the listening model interrupted none of 12 answers that were going well, 6 of 6 that left the question and 4 of 6 that repeated themselves. A check takes about 1.5 seconds and is free. The answers were written for the test. Two calls with a computer voice as the candidate and scripted replies from Claude worked in a browser: the interviewer led one back to its question and ended the other when it went round in circles. Nobody has tried it with a real microphone and loudspeakers yet, where its own voice can leak into the recording.
+
 **Whole interviews with simulated candidates:** local Gemma played eight kinds of candidates, such as one who asks back, one who insists and one who dictates. A language model read the transcripts and wrote the notes; no interview with a real person has been read. Two problems came from the app and are fixed: the interviewer denied a reply it had given to a question back, and the final report judged junior answers against a higher job level. Correct junior answers also often got only 3 of 5. The longer key points are not the reason: the same 12 answers average 3.0 with the points as written, 2.8 after the second look and 3.1 with a shorter list. That strictness is still open. The notes are in `data/eval/simulated_notes.csv`.
 
 ## What the app does
@@ -69,8 +73,8 @@ Fuller points also make the interviewer stricter. On the strong answers Sonnet's
 ```
 Practice (no model settings on these pages)
   Mock interview         job title, level, round, interviewer style, job ad and CV; the question list is
-                         shown first; typed or as a call: the interviewer speaks, stops when you talk,
-                         and writes your answer down; a scored assessment per answer, a final report
+                         shown first; typed or as a call: the interviewer speaks, listens while you talk,
+                         and cuts in when you leave the question or repeat yourself; a scored assessment per answer, a final report
   Job description        a pasted job ad turned into key skills, likely topics and a study plan
   STAR answers           a draft behavioral answer scored per STAR beat, with a tighter rewrite
   Self-introduction      a 30-second pitch rewritten, what to emphasize, what to cut
@@ -117,6 +121,23 @@ answer typed or spoken   speech is turned into text on the server with faster-wh
   refusal             a provider refusal is retried once on Luna, and the interview stays on Luna
   canary              a reply, assessment or greeting that contains the secret reference code is withheld
 ```
+
+## How a call works
+
+```
+interviewer speaks       the computer's own voice reads the question; talking over it stops it
+you speak                every six seconds the recording so far goes to the server
+  write down             faster-whisper reads only what is new and keeps every finished sentence, so the
+                         end of a long answer needs no second pass
+  listen                 local Gemma reads the question, the earlier words and the latest 40, and says
+                         whether you are answering, drifting or repeating
+  answering              the interviewer waits. A failed check counts as answering
+  drifting               it stops you, repeats the question and listens on; a second time ends the answer
+  repeating              it ends the answer. Two and a half minutes end it in any case
+you pause                the transcript is shown for five seconds, then scored like a typed answer
+```
+
+This is a chain of local parts around the same interviewer, and not one speech-to-speech model. The scoring tool, the guard and the fact lookup work as they do for typed answers. The open speech model with tool calls that runs on a Mac, NemotronLabs VoiceChat 11B, has 9 GB of weights even at 4 bits, and its authors name the arguments of tool calls as a weak point ([arXiv 2609.21967](https://arxiv.org/abs/2609.21967)), which is what the scores depend on here. The price of the chain is a pause: the scored reply comes after the two calls of a turn. The interviewer's interruptions are fixed sentences, so a candidate cannot put words into its mouth. They need Ollama with Gemma; without it only the time limit cuts in.
 
 **Privacy:** the text of a practice call is never written to disk, only its price. Practice calls ask OpenRouter for providers with zero data retention (`zdr: true`). A test call showed what that costs: Sonnet then answers through Google or Amazon and is paid from the OpenRouter balance, and an own Anthropic key is not used. An interview is stored for error analysis only when the candidate ticks the box, and it can be deleted. Traces go to Langfuse only when its keys are set, without the texts unless that box was ticked.
 
@@ -177,6 +198,7 @@ The brief's task description says single-page website. This is one web app; its 
 │   ├── privacy.py                    <- personal data replaced by placeholders
 │   ├── interview.py                  <- the interview engine: question plan, turns, tools, report
 │   ├── keypoints.py                  <- the second look at the key points before an interview
+│   ├── listening.py                  <- when the interviewer of a call cuts in
 │   ├── factcheck.py, calculator.py   <- corrections looked up with a source; plain arithmetic for Luna
 │   ├── coach.py, prep.py             <- STAR critique, pitch, questions to ask; job analysis (LangChain)
 │   ├── memory.py, kept.py            <- asked questions in pgvector; interviews kept with consent
@@ -189,6 +211,7 @@ The brief's task description says single-page website. This is one web app; its 
 │       ├── redteam.py, guard_eval.py <- attacks through three defense levels; Jev against Luna
 │       ├── fact_eval.py, interview_cost.py, prompt_search.py (GEPA)
 │       ├── hand_checks.py            <- the sheets a person fills in
+│       ├── listening_eval.py         <- does it cut in at the right moment
 │       ├── point_eval.py             <- key points before and after the second look
 │       ├── simulate.py               <- whole interviews with simulated candidates
 │       └── critique.py               <- the LLM review of the prompts and the code
@@ -238,7 +261,7 @@ Every evaluation response is saved under a hash of its request in `data/interim/
 Checks:
 
 ```bash
-uv run pytest -q              # 568 tests; the database tests are skipped without PostgreSQL
+uv run pytest -q              # 586 tests; the database tests are skipped without PostgreSQL
 uv run ruff check .
 uv run ruff format --check .
 uv run mutmut run             # injects 1,464 bugs in the deciding modules; the tests catch 80%

@@ -2,7 +2,7 @@ import json
 import threading
 from uuid import uuid4
 
-from interview_practice import config
+from interview_practice import config, voice
 from interview_practice.api.services import Services
 from interview_practice.llm import LLMError
 from interview_practice.memory import QuestionMemory
@@ -194,3 +194,39 @@ def test_shared_interviews_are_kept_and_others_are_not(make_api, database_url, m
         assert (interview["id"] in kept) == share
     assert len(kept[interview["id"]]["content"]["transcript"]) == 3
     api.services.kept.delete(interview["id"])
+
+
+def test_the_interviewer_cuts_in_during_a_spoken_answer(make_api, monkeypatch):
+    spoken = [voice.Segment(" ".join(["word"] * 60), 20.0), voice.Segment("Write to a@b.com", 24.0)]
+    monkeypatch.setattr(voice, "segments_after", lambda audio, start: spoken)
+    api = make_api([*SETUP, fake_result('{"latest": "her holiday", "now": "drifting"}')])
+    path = f"/api/interviews/{begin(api)['id']}/listen"
+    heard = api.http.post(path, params={"answer_id": "a", "finished": False}, content=b"1").json()
+    assert heard["action"] == "steer" and QUESTIONS[0] in heard["say"]
+    assert heard["text"].startswith("word word") and "a@b.com" not in heard["text"]
+    # The end of the answer is only written down; what follows is the usual, guarded turn.
+    done = api.http.post(path, params={"answer_id": "b", "finished": True}, content=b"1").json()
+    assert done["action"] == "wait" and done["say"] is None
+
+
+def test_listening_never_waits_for_a_check_that_is_still_running(make_api):
+    api = make_api(SETUP)
+    interview = begin(api)
+    api.services.interviews.get(interview["id"]).live_answer("a").lock.acquire()
+    path = f"/api/interviews/{interview['id']}/listen"
+    heard = api.http.post(path, params={"answer_id": "a", "finished": False}, content=b"1").json()
+    assert heard == {"text": None, "action": "wait", "say": None}
+
+
+def test_listening_needs_an_open_question_and_a_readable_recording(make_api, monkeypatch):
+    def fail(audio, start):
+        raise voice.VoiceError("The recording could not be read. Try again or type.")
+
+    monkeypatch.setattr(voice, "segments_after", fail)
+    api = make_api(SETUP)
+    interview = begin(api)
+    path = f"/api/interviews/{interview['id']}/listen"
+    query = {"answer_id": "a", "finished": True}
+    assert api.http.post(path, params=query, content=b"1").status_code == 422
+    api.http.post(f"/api/interviews/{interview['id']}/end")
+    assert api.http.post(path, params=query, content=b"1").status_code == 409

@@ -49,6 +49,11 @@ from interview_practice.evaluation.interview_cost import (
     slow_candidate_cost,
 )
 from interview_practice.evaluation.judge import judge_rows
+from interview_practice.evaluation.listening_eval import (
+    listener_table,
+    load_live_answers,
+    run_listener,
+)
 from interview_practice.evaluation.point_eval import (
     load_remarks,
     point_table,
@@ -403,6 +408,12 @@ def key_points(backend: Backend) -> Tables:
     }
 
 
+def live_call(backend: Backend) -> Tables:
+    """Whether the interviewer of a call cuts in at the right moment. Local and free."""
+    turns = run_listener(load_live_answers(), backend)
+    return {"live_interruptions": listener_table(turns), "live_interruptions_answers": turns}
+
+
 SECTIONS: dict[str, Callable[[Backend], Tables]] = {
     "test_set": test_set,
     "refusals": refusals,
@@ -419,6 +430,7 @@ SECTIONS: dict[str, Callable[[Backend], Tables]] = {
     "prompt_search": prompt_search,
     "hand_checks": hand_checks,
     "key_points": key_points,
+    "live_call": live_call,
 }
 
 

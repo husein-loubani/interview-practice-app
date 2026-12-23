@@ -63,13 +63,32 @@ export async function remove(path: string): Promise<void> {
   await request(path, { method: "DELETE" });
 }
 
+const recording = (audio: Blob): RequestInit => ({
+  method: "POST",
+  headers: { "Content-Type": "application/octet-stream" },
+  body: audio,
+});
+
 export async function transcribe(audio: Blob): Promise<string> {
-  const init = {
-    method: "POST",
-    headers: { "Content-Type": "application/octet-stream" },
-    body: audio,
-  };
-  return (await (await request("/transcribe", init)).json()).text;
+  return (await (await request("/transcribe", recording(audio))).json()).text;
+}
+
+export interface Heard {
+  /** What was said so far; null while an earlier part is still being read. */
+  text: string | null;
+  action: "wait" | "steer" | "stop";
+  say: string | null;
+}
+
+/** Sends a spoken answer so far, or all of it, and learns whether the interviewer cuts in. */
+export async function listen(
+  interviewId: string,
+  answerId: string,
+  audio: Blob,
+  finished: boolean,
+): Promise<Heard> {
+  const query = new URLSearchParams({ answer_id: answerId, finished: String(finished) });
+  return (await request(`/interviews/${interviewId}/listen?${query}`, recording(audio))).json();
 }
 
 type StreamEvent =

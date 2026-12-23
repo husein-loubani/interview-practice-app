@@ -65,3 +65,27 @@ test("the guard table counts only the messages kept apart", () => {
   expect(screen.queryByText("22 of 25")).toBeNull();
   expect(screen.getByText(/1 of 40 attacks got through: a job ad/)).toBeTruthy();
 });
+
+test("the interruptions are counted on the questions kept apart", () => {
+  const row = (half: string, kind: string, label: string, cutIn: number) => ({
+    half,
+    kind,
+    label,
+    answers: 6,
+    checks: 18,
+    cut_in: cutIn,
+    latency_s: 1.5,
+  });
+  const rows = [
+    row("tune", "steady", "answering", 18),
+    row("test", "steady", "answering", 0),
+    row("test", "thinking aloud", "answering", 0),
+    row("test", "off topic", "drifting", 18),
+    row("test", "going round", "repeating", 12),
+  ];
+  render(<Findings results={{ live_interruptions: rows }} />);
+  expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(
+    "In a call, the interviewer stopped 10 of 12 answers that had lost their way and 0 of 12 good ones",
+  );
+  expect(screen.getAllByRole("row")).toHaveLength(5);
+});
