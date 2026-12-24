@@ -1,4 +1,4 @@
-# Interview practice app for AI Engineer candidates
+# InterviewLab: Voice AI Interviewer
 
 **Module 5, Sprint 1: Introduction to LLMs and prompt engineering** | Turing College, AI Engineering
 
